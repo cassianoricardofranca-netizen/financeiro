@@ -28,3 +28,13 @@ https://cassianoricardofranca-netizen.github.io/financeiro/
    convidar os 12 de consulta (convite individual, senha de cada um).
 3. Backup: export semanal pelo app + dump mensal (plano free sem backup automático;
    projeto pausa após ~1 semana sem uso).
+
+## Validação de segurança/usabilidade (18/12/2026)
+- CSP sem `unsafe-inline` de script (JS/CSS externos cacheáveis), login como
+  formulário (Enter funciona), troca de senha em diálogo com campo oculto e
+  mínimo de 12 caracteres, sessão de 15 min encerra de verdade (logout).
+- Consulta sem permissão vê só o Resumo; novo usuário nasce só com Lançamento.
+- Datas no fuso America/Sao_Paulo; CSV protegido contra fórmula; links só https.
+- Portaria: PIN novo com PBKDF2+salt (mín. 6 dígitos), bloqueio após 5 erros.
+- SQL complementar a rodar no Supabase: `endurecimento-validacao-2026-12-18.sql`
+  (app_settings p/ meta e orçamentos, constraints, proteção do presidente).

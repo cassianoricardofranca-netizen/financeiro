@@ -1,8 +1,10 @@
-const CACHE='financeiro-cecb-v13-logo-clube';
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon.svg'])));self.skipWaiting();});
+const CACHE='financeiro-cecb-v14-validacao';
+const ASSETS=['./','index.html','app.css','app.js','manifest.webmanifest','icon.svg'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-// Supabase (auth/dados) sempre da rede, nunca do cache
 self.addEventListener('fetch',e=>{
-  if(e.request.url.includes('supabase.co')){e.respondWith(fetch(e.request));return;}
-  e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));
+  if(e.request.method!=='GET'||e.request.url.includes('supabase.co'))return;
+  e.respondWith(fetch(e.request).then(r=>{const copia=r.clone();
+    if(r.ok&&new URL(e.request.url).origin===location.origin)caches.open(CACHE).then(c=>c.put(e.request,copia));
+    return r;}).catch(()=>caches.match(e.request).then(m=>m||(e.request.mode==='navigate'?caches.match('index.html'):Response.error()))));
 });
