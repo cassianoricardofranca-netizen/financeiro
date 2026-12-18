@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a1f44">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <title>Financeiro Campo Bom Futsal — Diretoria</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -141,7 +143,7 @@ $('#entrar').onclick=async()=>{
     $('#quem').textContent=entry.name;
     $('#nivel').textContent=entry.role==='admin'?'Acesso total':'Somente consulta';
     $('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);
-    montarAbas(); render();
+    montarAbas(); render();iniciarTimeoutSessao();
     if(entry.mustChange && !local) setTimeout(()=>trocarSenha(true),300);
   }catch(e){ $('#loginErr').textContent=e&&e.message==='bloqueado'?'Acesso bloqueado pelo presidente. Fale com o Cassiano.':'Nome ou senha não conferem.'; }
 };
@@ -163,7 +165,7 @@ async function trocarSenha(primeiro){
 }
 $('#trocarSenha').onclick=()=>trocarSenha(false);
 
-const ABAS=[['resumo','📊 Resumo'],['alertas','🔔 Alertas'],['lanc','🧾 Lançamento'],['prev','📅 Previsão'],['socios','👥 Sócios'],['patr','🤝 Patrocinadores'],['centros','🎯 Centros de custo']];
+const ABAS=[['resumo','📊 Resumo'],['alertas','🔔 Alertas'],['lanc','🧾 Lançamento'],['prev','📅 Previsão'],['jogos','⚽ Jogos / Check-in'],['socios','👥 Sócios'],['patr','🤝 Patrocinadores'],['centros','🎯 Centros de custo'],['relat','📈 Relatórios'],['ferr','🧰 Ferramentas']];
 let filtroCota='';let calMes=new Date().toISOString().slice(0,7), calDia=null, filtroCentro='', filtroTipo='';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hoje=()=>new Date().toISOString().slice(0,10);
@@ -171,7 +173,7 @@ const soma=(arr,f)=>arr.reduce((a,x)=>a+(f(x)||0),0);
 const valCls=(v,saldo)=>saldo?(v>=0?'saldoPos':'saldoNeg'):(v>=0?'pos':'neg');
 const admin=()=>usuario&&usuario.role==='admin';
 function ensure(){
- dados.permissoes??={};dados.bloqueados??=[];dados.lancamentos??=[]; dados.previsao??=[]; dados.socios??=[]; dados.patrocinadores??=[]; dados.pendencias??=[];
+ dados.permissoes??={};dados.bloqueados??=[];dados.jogos??=[];dados.orcamentos??=[];dados.estoque??=[];dados.tarefas??=[];dados.documentos??=[];dados.auditoria??=[];dados.metaCaptacao??=186000;dados.lancamentos??=[]; dados.previsao??=[]; dados.socios??=[]; dados.patrocinadores??=[]; dados.pendencias??=[];
  if(!dados.centros) dados.centros=[
   ['Plano de sócios','receita'],['Patrocínio','receita'],['Rifa','receita'],['Ingressos','receita'],['Doação','receita'],['Venda de material','receita'],['Outras receitas','receita'],
   ['Taxas','despesa'],['Almoço','despesa'],['Janta','despesa'],['Lanche','despesa'],['Uber','despesa'],['Transporte','despesa'],['Despesas de jogo','despesa'],['Federação','despesa'],['Uniformes/material','despesa'],['Outras despesas','despesa']
@@ -195,7 +197,8 @@ function montarAbas(){
  $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}${id==='alertas'&&n?' ('+n+')':''}</button>`).join('');
  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
 }
-function salvar(msg){dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte na tela Lançamento e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
+function auditar(acao){try{dados.auditoria??=[];dados.auditoria.unshift({quando:new Date().toISOString(),quem:usuario?usuario.name:'?',aba,acao});dados.auditoria=dados.auditoria.slice(0,300);}catch(e){}}
+function salvar(msg){auditar(msg||'alteração');dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte na tela Lançamento e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
 function alertas(){
  ensure();const h=hoje(),out=[];
  dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento<h).forEach(p=>out.push({nivel:'vermelho',destino:'prev',texto:`${p.tipo==='receber'?'Recebimento vencido':'Conta vencida'}: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
@@ -203,8 +206,27 @@ function alertas(){
  dados.socios.forEach(s=>{const ult=(s.pagamentos||[]).slice(-1)[0];if(!ult)out.push({nivel:'vermelho',destino:'socios',texto:`Sócio sem mensalidade registrada: ${s.codigo} ${s.nome} — ${brl(s.mensalidade)}`});});
  dados.patrocinadores.forEach(p=>(p.parcelas||[]).filter(x=>x.status!=='pago'&&x.vencimento<h).forEach(x=>out.push({nivel:'vermelho',destino:'patr',texto:`Parcela patrocinador vencida: ${p.nome} ${x.numero}/${p.parcelas.length} — ${dbr(x.vencimento)} — ${brl(x.valor)}`})));
  dados.pendencias.forEach(p=>out.push({nivel:'amarelo',destino:'prev',texto:'Pendência: '+p}));
+ (dados.jogos||[]).forEach(j=>{const st=jogoStats(j);if(j.data>=h&&st.lotacaoPct>=90)out.push({nivel:'amarelo',destino:'jogos',texto:`Jogo ${dbr(j.data)} vs ${j.adversario}: lotação ${st.lotacaoPct}% (${st.reservados}/${st.capacidade})`});if(j.status==='encerrado')return;if(j.data<h&&(j.reservas||[]).some(r=>!r.presente&&r.status!=='cancelada'))out.push({nivel:'vermelho',destino:'jogos',texto:`Jogo ${dbr(j.data)} vs ${j.adversario} passou e não foi encerrado — fechar para cobrar no-show do Fiel.`});});
  return out;
 }
+
+//PURE-BEGIN
+function parseMoney(v){if(typeof v==='number')return v;let t=String(v||'').replace(/[R$\s]/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');return parseFloat(t)||0;}
+function crc16(str){let crc=0xFFFF;for(let i=0;i<str.length;i++){crc^=str.charCodeAt(i)<<8;for(let j=0;j<8;j++)crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);crc&=0xFFFF;}return crc.toString(16).toUpperCase().padStart(4,'0');}
+function pixPayload(chave,valor,nome,cidade,txid){const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;const gui=f('00','br.gov.bcb.pix')+f('01',chave);let p=f('00','01')+f('26',gui)+f('52','0000')+f('53','986');if(valor>0)p+=f('54',valor.toFixed(2));p+=f('58','BR')+f('59',String(nome||'CE CAMPO BOM FUTSAL').slice(0,25))+f('60',String(cidade||'CAMPO BOM').slice(0,15))+f('62',f('05',String(txid||'***').replace(/[^A-Za-z0-9]/g,'').slice(0,25)||'***'))+'6304';return p+crc16(p);}
+function valorReserva(jogo,res){const preco=jogo.preco||0;if(res.tipo==='socio'&&/ouro/i.test(res.plano||''))return 0;if(res.tipo==='socio')return Math.round(preco*0.5*(res.qtd||1)*100)/100;return Math.round(preco*(res.qtd||1)*100)/100;}
+function jogoStats(jogo){const rs=(jogo.reservas||[]).filter(r=>r.status!=='cancelada');const reservados=rs.reduce((a,r)=>a+(r.qtd||1),0);const presentes=rs.filter(r=>r.presente).reduce((a,r)=>a+(r.qtd||1),0);const receitaPrevista=rs.reduce((a,r)=>a+(r.valor||0),0);const receitaPresente=rs.filter(r=>r.presente).reduce((a,r)=>a+(r.valor||0),0);const cap=jogo.capacidade||0;return{reservados,presentes,receitaPrevista,receitaPresente,capacidade:cap,vagas:Math.max(0,cap-reservados),lotacaoPct:cap?Math.round(reservados/cap*100):0,projecaoReceita:receitaPrevista};}
+function podeReservar(jogo,qtd){return jogoStats(jogo).reservados+(qtd||1)<=(jogo.capacidade||0);}
+function cobrancaNoShow(jogo,res){if(res.tipo!=='socio'||/ouro/i.test(res.plano||'')||res.presente||res.status==='cancelada')return 0;return Math.round((jogo.preco||0)*0.5*(res.qtd||1)*100)/100;}
+function proximoVencimento(dataJogo,dia){const d=new Date(dataJogo+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+1);const ultimo=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(dia||16,ultimo));return d.toISOString().slice(0,10);}
+function conciliar(extrato,lancamentos){return extrato.map(e=>{const m=lancamentos.find(l=>Math.abs(Math.abs(l.valor)-Math.abs(e.valor))<0.005&&l.data===e.data);return{...e,conciliado:!!m,match:m?m.descricao:null};});}
+function parseExtrato(texto){const out=[];const ofx=/<STMTTRN>([\s\S]*?)<\/STMTTRN>/gi;let m;let achou=false;while((m=ofx.exec(texto))){achou=true;const b=m[1];const dt=(b.match(/<DTPOSTED>(\d{8})/)||[])[1]||'';const v=parseFloat((b.match(/<TRNAMT>([-\d.]+)/)||[])[1]||0);const memo=(b.match(/<MEMO>([^<]*)/)||[])[1]||'';out.push({data:dt?dt.slice(0,4)+'-'+dt.slice(4,6)+'-'+dt.slice(6,8):'',valor:v,descricao:memo.trim()});}if(achou)return out;texto.split(/\r?\n/).forEach(l=>{const c=l.split(l.includes(';')?/[;\t]/:/[,\t]/).map(x=>x.trim());if(c.length<3)return;const dm=c[0].match(/(\d{2})\/(\d{2})\/(\d{4})/);const iso=c[0].match(/(\d{4})-(\d{2})-(\d{2})/);const data=dm?dm[3]+'-'+dm[2]+'-'+dm[1]:(iso?c[0]:null);if(!data)return;const valor=parseMoney(c[c.length-1]);if(valor)out.push({data,valor,descricao:c.slice(1,-1).join(' ')});});return out;}
+//PURE-END
+let sessaoTimer=null;function iniciarTimeoutSessao(){const reset=()=>{clearTimeout(sessaoTimer);sessaoTimer=setTimeout(()=>{alert('Sessão encerrada por inatividade (15 min), por segurança.');location.reload();},15*60*1000);};['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,reset,{passive:true}));reset();}
+function baixar(nome,conteudo,tipo){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo||'text/plain;charset=utf-8'}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+function csvEsc(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
+function qrCanvas(texto,box){const qr=new QRCodeGen(0,QRErrorCorrectLevel.M);qr.addData(texto);qr.make();const n=qr.getModuleCount();const cv=document.createElement('canvas');cv.width=box;cv.height=box;const x=cv.getContext('2d');const cell=box/(n+8);x.fillStyle='#fff';x.fillRect(0,0,box,box);x.fillStyle='#000';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))x.fillRect((c+4)*cell,(r+4)*cell,Math.ceil(cell),Math.ceil(cell));return cv;}
+
 const COTAS={'Master':30000,'Diamante':10000,'Ouro':7000,'Prata':4000,'Bronze':2000,'Personalizada':0};
 function cotaOpts(sel){return Object.keys(COTAS).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${k}${COTAS[k]?' — '+brl(COTAS[k]):''}</option>`).join('');}
 function centroOpts(tipo,sel){return dados.centros.filter(c=>c.ativo&&(!tipo||c.tipo===tipo)).map(c=>`<option ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
@@ -274,7 +296,7 @@ function render(){
    <div><label>Centro de custo</label><select id="fCentro"><option value="">Todos</option>${centroOpts('',filtroCentro)}</select></div>
    <div><label>Tipo</label><select id="fTipo"><option value="">Todos</option><option value="entrada" ${filtroTipo==='entrada'?'selected':''}>Entradas</option><option value="saida" ${filtroTipo==='saida'?'selected':''}>Saídas</option></select></div></div>
    <p>Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Saldo <b class="${valCls(e-s,1)}">${brl(e-s)}</b></p>
-   <table>${ls.map(l=>`<tr><td>${dbr(l.data)}</td><td>${esc(l.descricao)}<div class="mut">${esc(l.centro||'')} · Origem: ${esc(l.origem||'—')}</div></td><td class="${l.tipo==='entrada'?'pos':'neg'}">${l.tipo==='entrada'?'+':'−'} ${brl(l.valor)}</td></tr>`).join('')||'<tr><td class="mut">Nenhum lançamento.</td></tr>'}</table></div>`;
+   <table>${ls.map(l=>`<tr><td>${dbr(l.data)}</td><td>${esc(l.descricao)}<div class="mut">${esc(l.centro||'')} · Origem: ${esc(l.origem||'—')}</div></td><td class="${l.tipo==='entrada'?'pos':'neg'}">${l.tipo==='entrada'?'+':'−'} ${brl(l.valor)}${l.comprovante?' <a href="'+l.comprovante+'" download="comprovante">📎</a>':''}</td></tr>`).join('')||'<tr><td class="mut">Nenhum lançamento.</td></tr>'}</table></div>`;
   $('#fCentro').onchange=x=>{filtroCentro=x.target.value;render();};$('#fTipo').onchange=x=>{filtroTipo=x.target.value;render();};
  }
  if(aba==='prev'){
@@ -398,7 +420,7 @@ function render(){
    <label>Data / vencimento</label><input type="date" id="aData" value="${hoje()}">
    <label>Descrição</label><input id="aDesc" placeholder="Ex.: Ingressos jogo, Uber, mensalidade…">
    <label>Origem</label><input id="aOrigem" placeholder="De onde veio / para onde foi">
-   <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90">
+   <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90"><label>Comprovante (foto, opcional)</label><input type="file" id="aComp" accept="image/*">
    <p><button id="aAdd">Adicionar no destino escolhido</button></p>
    <p class="mut">Alterações ficam neste aparelho até exportar e publicar no GitHub (Mosqueteiro publica). Dados seguem criptografados.</p>
    <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p></div>`);
@@ -414,11 +436,152 @@ function render(){
     dados.lancamentos.push({tipo:'entrada',...base,descricao:base.descricao||`Mensalidade sócio ${s.codigo} ${s.nome}`,origem:'Plano de sócios',centro:'Plano de sócios'});}
    else if(dest==='patr'){const p=dados.patrocinadores[+$('#aPatr').value];
     dados.lancamentos.push({tipo:'entrada',...base,descricao:base.descricao||`Patrocínio ${p.nome}`,origem:'Patrocinadores 2027',centro:'Patrocínio'});}
-   else{if(!base.descricao){alert('Preencha a descrição.');return;}dados.lancamentos.push({tipo:$('#aTipo').value,...base});}
+   else{if(!base.descricao){alert('Preencha a descrição.');return;}const novo={tipo:$('#aTipo').value,...base};dados.lancamentos.push(novo);const cf=$('#aComp').files[0];if(cf){if(cf.size>900000){alert('Comprovante maior que 900KB — lançamento salvo sem anexo.');}else{const rd=new FileReader();rd.onload=()=>{novo.comprovante=rd.result;salvar('Comprovante anexado.');};rd.readAsDataURL(cf);}}}
    salvar('Lançamento adicionado em '+$('#aDestino').selectedOptions[0].text+'.');};
   $('#aExport').onclick=async()=>{const enc=await encryptData(dataKeyRaw,dados);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...vault,data:enc},null,2)],{type:'application/json'}));a.download='dados.enc.json';a.click();};
  }
+ if(aba==='jogos'){
+  const jogos=[...(dados.jogos||[])].sort((a,b)=>a.data.localeCompare(b.data));
+  c.innerHTML=`<div class="card"><h3>⚽ Jogos, check-in e reserva de ingresso</h3>
+   <p class="mut">Sócio Ouro: reserva grátis. Sócio Fiel: reserva = 50% do ingresso; <b>se reservar e não comparecer, os 50% são cobrados na fatura do mês seguinte</b> ao fechar o jogo — receita não se perde. Público: ingresso cheio. Capacidade do ginásio trava reserva acima da lotação.</p>
+   ${jogos.map(j=>{const st=jogoStats(j);const i=dados.jogos.indexOf(j);return `<div class="card" style="box-shadow:none;border:1px solid #edf0f7">
+    <b>${dbr(j.data)} — Campo Bom × ${esc(j.adversario)}</b> <span class="tag">${esc(j.local||'Ginásio Municipal')}</span> <span class="tag">${esc(j.status||'aberto')}</span>
+    <div>Capacidade <b>${st.capacidade}</b> · reservados <b>${st.reservados}</b> (${st.lotacaoPct}%) · vagas <b>${st.vagas}</b> · presentes <b>${st.presentes}</b></div>
+    <div class="bar"><i style="width:${Math.min(100,st.lotacaoPct)}%;background:linear-gradient(90deg,#123a7d,#d71920)"></i></div>
+    <div>Ingresso <b class="pos">${brl(j.preco||0)}</b> · Fiel paga <b class="pos">${brl((j.preco||0)/2)}</b> · projeção receita reservas <b class="pos">${brl(st.projecaoReceita)}</b> · receita de presentes <b class="pos">${brl(st.receitaPresente)}</b></div>
+    <table>${(j.reservas||[]).map((r,k)=>`<tr><td>${esc(r.codigo||'—')}</td><td>${esc(r.nome)}<div class="mut">${r.tipo==='socio'?'Sócio '+esc(r.plano||''):'Público'} · ${r.qtd||1} lugar(es) · código ${esc(r.codigoIngresso||'')} · ${r.presente?'✅ presente':(r.status||'reservado')}</div></td><td class="pos">${brl(r.valor||0)}</td>
+     ${admin()&&j.status!=='encerrado'?`<td>${r.presente?'':`<button class="small" data-checkin="${i}:${k}">Check-in</button>`} <button class="ghost small" data-cancelres="${i}:${k}">Cancelar</button></td>`:''}</tr>`).join('')||'<tr><td class="mut">Sem reservas ainda.</td></tr>'}</table>
+    ${admin()&&j.status!=='encerrado'?`<div class="row"><div><label>Reservar para sócio</label><select id="rjSocio${i}">${dados.socios.map((s2,x)=>`<option value="${x}">${s2.codigo} — ${esc(s2.nome)} (${esc(s2.plano)})</option>`).join('')}</select></div>
+     <div><button data-reservar-socio="${i}">Reservar sócio</button></div>
+     <div><label>Público (nome)</label><input id="rjPub${i}" placeholder="Nome"></div>
+     <div><label>Qtd</label><input id="rjQtd${i}" type="number" value="1" min="1"></div>
+     <div><button class="ghost" data-reservar-pub="${i}">Reservar público</button></div></div>
+     <p><button class="ghost small" data-export-portaria="${i}">Exportar lista p/ app da portaria (sem financeiro)</button>
+     <label class="ghost small" style="display:inline-block;background:#e8edf7;color:var(--navy);border-radius:10px;padding:7px 12px;font-size:14px;font-weight:600;cursor:pointer;margin:0">Importar check-ins da portaria<input type="file" accept=".json,.csv" data-import-portaria="${i}" style="display:none"></label>
+     <button class="small" data-fechar-jogo="${i}">Encerrar jogo e cobrar no-show</button></p>`:''}
+   </div>`}).join('')||'<p class="mut">Nenhum jogo cadastrado.</p>'}</div>
+   ${admin()?`<div class="card"><h3>Novo jogo</h3><div class="row">
+    <div><label>Data</label><input type="date" id="jData" value="${hoje()}"></div>
+    <div><label>Adversário</label><input id="jAdv"></div>
+    <div><label>Local / ginásio</label><input id="jLocal" value="Ginásio Municipal de Campo Bom"></div>
+    <div><label>Capacidade máxima</label><input id="jCap" type="number" value="500" min="1"></div>
+    <div><label>Preço ingresso (R$)</label><input id="jPreco" value="20,00"></div></div>
+    <p><button id="jAdd">Cadastrar jogo</button></p></div>`:''}`;
+  const codigoIngresso=(j,r)=>'CECB-'+j.data.replace(/-/g,'')+'-'+String(r.codigo||r.nome).replace(/[^A-Za-z0-9]/g,'').toUpperCase().slice(0,12)+'-'+Math.random().toString(36).slice(2,7).toUpperCase();
+  document.querySelectorAll('[data-reservar-socio]').forEach(b=>b.onclick=()=>{const j=dados.jogos[+b.dataset.reservarSocio];const s2=dados.socios[+$('#rjSocio'+b.dataset.reservarSocio).value];
+   if((j.reservas||[]).some(r=>r.codigo===s2.codigo&&r.status!=='cancelada')){alert('Sócio já tem reserva neste jogo.');return;}
+   if(!podeReservar(j,1)){alert('Lotação máxima atingida.');return;}
+   const r={tipo:'socio',codigo:s2.codigo,nome:s2.nome,plano:s2.plano,qtd:1,presente:false,status:'reservado'};r.valor=valorReserva(j,r);r.codigoIngresso=codigoIngresso(j,r);
+   j.reservas=j.reservas||[];j.reservas.push(r);salvar('Reserva do sócio '+s2.codigo+' feita: '+brl(r.valor)+'. Código '+r.codigoIngresso);});
+  document.querySelectorAll('[data-reservar-pub]').forEach(b=>b.onclick=()=>{const i=b.dataset.reservarPub;const j=dados.jogos[+i];const nome=$('#rjPub'+i).value.trim();const qtd=Math.max(1,+$('#rjQtd'+i).value||1);
+   if(!nome){alert('Informe o nome.');return;} if(!podeReservar(j,qtd)){alert('Sem vagas suficientes (capacidade).');return;}
+   const r={tipo:'publico',codigo:'',nome,plano:'',qtd,presente:false,status:'reservado'};r.valor=valorReserva(j,r);r.codigoIngresso=codigoIngresso(j,r);
+   j.reservas=j.reservas||[];j.reservas.push(r);salvar('Reserva público feita: '+brl(r.valor)+'. Código '+r.codigoIngresso);});
+  document.querySelectorAll('[data-checkin]').forEach(b=>b.onclick=()=>{const[i,k]=b.dataset.checkin.split(':').map(Number);const j=dados.jogos[i],r=j.reservas[k];
+   if(r.presente){alert('Check-in já feito — duplicado bloqueado.');return;} r.presente=true;r.checkinEm=new Date().toISOString();r.status='presente';
+   if(r.valor>0)dados.lancamentos.push({tipo:'entrada',data:hoje(),descricao:`Ingresso ${r.tipo==='socio'?'sócio '+r.codigo:'público'} — jogo ${dbr(j.data)} × ${j.adversario}`,origem:'Ingressos / check-in',centro:'Ingressos',valor:r.valor,destino:'jogos'});
+   salvar('Check-in registrado'+(r.valor>0?' e receita lançada.':'.'));});
+  document.querySelectorAll('[data-cancelres]').forEach(b=>b.onclick=()=>{const[i,k]=b.dataset.cancelres.split(':').map(Number);dados.jogos[i].reservas[k].status='cancelada';salvar('Reserva cancelada, vaga liberada.');});
+  document.querySelectorAll('[data-export-portaria]').forEach(b=>b.onclick=()=>{const j=dados.jogos[+b.dataset.exportPortaria];
+   const lista={jogo:{data:j.data,adversario:j.adversario,local:j.local,capacidade:j.capacidade},reservas:(j.reservas||[]).filter(r=>r.status!=='cancelada').map(r=>({codigo:r.codigo,nome:r.nome,plano:r.plano,tipo:r.tipo,qtd:r.qtd,codigoIngresso:r.codigoIngresso,presente:!!r.presente}))};
+   baixar('portaria-'+j.data+'.json',JSON.stringify(lista,null,2),'application/json');alert('Lista da portaria exportada — sem nenhum dado financeiro. Importe no app da portaria.');});
+  document.querySelectorAll('[data-import-portaria]').forEach(inp=>inp.onchange=async()=>{const j=dados.jogos[+inp.dataset.importPortaria];const txt=await inp.files[0].text();let itens=[];
+   try{const o=JSON.parse(txt);itens=o.checkins||o.reservas||o;}catch(e){itens=txt.split(/\r?\n/).slice(1).map(l=>{const c=l.split(/[;,]/);return{codigoIngresso:(c[0]||'').trim(),codigo:(c[1]||'').trim()};});}
+   let novos=0,dups=0;itens.forEach(it=>{const r=(j.reservas||[]).find(x=>x.codigoIngresso===it.codigoIngresso||(it.codigo&&x.codigo===it.codigo));if(!r)return;if(r.presente){dups++;return;}
+    r.presente=true;r.status='presente';r.checkinEm=it.quando||new Date().toISOString();novos++;
+    if(r.valor>0&&!r.receitaLancada){r.receitaLancada=true;dados.lancamentos.push({tipo:'entrada',data:hoje(),descricao:`Ingresso ${r.tipo==='socio'?'sócio '+r.codigo:'público'} — jogo ${dbr(j.data)} × ${j.adversario} (portaria)`,origem:'Ingressos / check-in',centro:'Ingressos',valor:r.valor,destino:'jogos'});}});
+   salvar(`Check-ins importados: ${novos} novos, ${dups} duplicados ignorados.`);});
+  document.querySelectorAll('[data-fechar-jogo]').forEach(b=>b.onclick=()=>{const j=dados.jogos[+b.dataset.fecharJogo];
+   if(!confirm('Encerrar o jogo? Fiel que reservou e não veio será cobrado em 50% do ingresso na fatura do próximo mês.'))return;
+   let cobrados=0,total=0;(j.reservas||[]).forEach(r=>{const v=cobrancaNoShow(j,r);if(v>0&&!r.noShowCobrado){r.noShowCobrado=true;r.status='no-show cobrado';cobrados++;total+=v;
+    const s2=dados.socios.find(x=>x.codigo===r.codigo);const venc=proximoVencimento(j.data,s2?s2.diaVencimento:16);
+    if(s2){s2.debitos=s2.debitos||[];s2.debitos.push({motivo:`No-show jogo ${dbr(j.data)} × ${j.adversario} (50% ingresso)`,valor:v,vencimento:venc,status:'aberto'});}
+    dados.previsao.push({tipo:'receber',vencimento:venc,descricao:`No-show sócio ${r.codigo} ${r.nome} — 50% ingresso jogo ${dbr(j.data)} × ${j.adversario}`,origem:'Ingressos / check-in',centro:'Ingressos',valor:v,status:'aberto'});}});
+   j.status='encerrado';salvar(`Jogo encerrado. No-show cobrado: ${cobrados} sócio(s), ${brl(total)} na fatura do próximo mês.`);});
+  if(admin())$('#jAdd').onclick=()=>{if(!$('#jAdv').value.trim()){alert('Informe o adversário.');return;}
+   dados.jogos.push({data:$('#jData').value,adversario:$('#jAdv').value.trim(),local:$('#jLocal').value,capacidade:Math.max(1,+$('#jCap').value||1),preco:parseMoney($('#jPreco').value),status:'aberto',reservas:[]});
+   salvar('Jogo cadastrado.');};
+ }
+ if(aba==='relat'){
+  const mes=hoje().slice(0,7);
+  const fluxo=[];const base=new Date();base.setDate(1);
+  for(let k=0;k<6;k++){const d=new Date(base);d.setMonth(d.getMonth()+k);const mm=d.toISOString().slice(0,7);
+   const ps=dados.previsao.filter(p=>(p.vencimento||'').startsWith(mm)&&p.status!=='pago');
+   fluxo.push({mm,r:soma(ps.filter(p=>p.tipo==='receber'),p=>p.valor),pg:soma(ps.filter(p=>p.tipo==='pagar'),p=>p.valor)});}
+  const meta=dados.metaCaptacao||186000,cap=soma(dados.patrocinadores,p=>p.valor);
+  c.innerHTML=`<div class="card"><h3>📈 Relatórios e controle</h3>
+   <p><button class="ghost small" id="expLanc">Exportar lançamentos CSV (Excel)</button>
+   <button class="ghost small" id="expPrev">Exportar previsão CSV</button>
+   <button class="ghost small" onclick="window.print()">Imprimir / salvar PDF</button></p>
+   <div>Meta de captação patrocínio <b>${brl(meta)}</b> · contratado <b class="pos">${brl(cap)}</b> (${meta?Math.round(cap/meta*100):0}%)</div>
+   <div class="bar"><i style="width:${meta?Math.min(100,cap/meta*100):0}%;background:linear-gradient(90deg,#0a7d42,#2fbf71)"></i></div>
+   ${admin()?`<div class="row"><div><label>Editar meta (R$)</label><input id="metaV" value="${meta}"></div><div><button class="ghost" id="metaSalvar">Salvar meta</button></div></div>`:''}</div>
+  <div class="card"><h3>Fluxo de caixa previsto — 6 meses</h3><table><tr><th>Mês</th><th>Receber</th><th>Pagar</th><th>Saldo do mês</th><th>Acumulado</th></tr>
+   ${(()=>{let acc=saldo;return fluxo.map(f=>{acc+=f.r-f.pg;return `<tr><td>${f.mm.split('-').reverse().join('/')}</td><td class="pos">${brl(f.r)}</td><td class="neg">${brl(f.pg)}</td><td class="${valCls(f.r-f.pg,1)}">${brl(f.r-f.pg)}</td><td class="${valCls(acc,1)}">${brl(acc)}</td></tr>`}).join('')})()}</table></div>
+  <div class="card"><h3>Orçamento × realizado (${mes.split('-').reverse().join('/')})</h3>
+   <table><tr><th>Centro</th><th>Orçado</th><th>Realizado</th><th>Diferença</th></tr>
+   ${dados.centros.map(cc=>{const orc=soma((dados.orcamentos||[]).filter(o=>o.centro===cc.nome&&o.mes===mes),o=>o.valor);
+    const real=soma(dados.lancamentos.filter(l=>l.centro===cc.nome&&(l.data||'').startsWith(mes)),l=>l.valor);
+    if(!orc&&!real)return '';const dif=cc.tipo==='receita'?real-orc:orc-real;
+    return `<tr><td>${esc(cc.nome)} <span class="tag">${cc.tipo}</span></td><td>${brl(orc)}</td><td class="${cc.tipo==='receita'?'pos':'neg'}">${brl(real)}</td><td class="${valCls(dif,1)}">${brl(dif)}</td></tr>`}).join('')||'<tr><td class="mut">Sem orçamento/realizado neste mês.</td></tr>'}</table>
+   ${admin()?`<div class="row"><div><label>Centro</label><select id="orcCentro">${centroOpts('')}</select></div>
+    <div><label>Mês</label><input type="month" id="orcMes" value="${mes}"></div>
+    <div><label>Valor orçado</label><input id="orcValor" placeholder="1.000,00"></div>
+    <div><button id="orcAdd">Salvar orçamento</button></div></div>`:''}</div>
+  <div class="card"><h3>Conciliação bancária (extrato CSV/OFX gratuito)</h3>
+   <p class="mut">Importe o extrato do banco; o sistema cruza data + valor com os lançamentos e mostra o que não conciliou. Nada sai do aparelho.</p>
+   <input type="file" id="extrato" accept=".csv,.ofx,.txt"><div id="concOut" style="margin-top:10px"></div></div>
+  <div class="card"><h3>Pix QR para cobrança</h3><div class="row">
+   <div><label>Valor (R$)</label><input id="pixValor" placeholder="19,90"></div>
+   <div><label>Identificação</label><input id="pixTx" placeholder="SOCIOFIEL"></div>
+   <div><button id="pixGerar">Gerar Pix QR (chave CNPJ do clube)</button></div></div><div id="pixOut" style="margin-top:10px"></div></div>`;
+  $('#expLanc').onclick=()=>baixar('lancamentos.csv','data;descricao;centro;origem;tipo;valor\n'+dados.lancamentos.map(l=>[l.data,l.descricao,l.centro,l.origem,l.tipo,String(l.valor).replace('.',',')].map(csvEsc).join(';')).join('\n'),'text/csv;charset=utf-8');
+  $('#expPrev').onclick=()=>baixar('previsao.csv','vencimento;descricao;centro;origem;tipo;valor;status\n'+dados.previsao.map(p=>[p.vencimento||'',p.descricao,p.centro,p.origem,p.tipo,String(p.valor||0).replace('.',','),p.status].map(csvEsc).join(';')).join('\n'),'text/csv;charset=utf-8');
+  if(admin()){$('#metaSalvar').onclick=()=>{dados.metaCaptacao=parseMoney($('#metaV').value);salvar('Meta atualizada.');};
+   $('#orcAdd').onclick=()=>{dados.orcamentos=dados.orcamentos||[];const ex=dados.orcamentos.find(o=>o.centro===$('#orcCentro').value&&o.mes===$('#orcMes').value);
+    if(ex)ex.valor=parseMoney($('#orcValor').value);else dados.orcamentos.push({centro:$('#orcCentro').value,mes:$('#orcMes').value,valor:parseMoney($('#orcValor').value)});
+    salvar('Orçamento salvo.');};}
+  $('#extrato').onchange=async e=>{const txt=await e.target.files[0].text();const itens=conciliar(parseExtrato(txt),dados.lancamentos);
+   $('#concOut').innerHTML=itens.length?`<p>Conciliados <b class="pos">${itens.filter(x=>x.conciliado).length}/${itens.length}</b></p><table>${itens.map(x=>`<tr><td>${dbr(x.data)}</td><td>${esc(x.descricao)}<div class="mut">${x.conciliado?'✅ '+esc(x.match):'⚠️ sem lançamento correspondente'}</div></td><td class="${x.valor>=0?'pos':'neg'}">${brl(x.valor)}</td></tr>`).join('')}</table>`:'<p class="mut">Não consegui ler itens do extrato (use CSV ou OFX do banco).</p>';};
+  $('#pixGerar').onclick=()=>{const payload=pixPayload('60824097000189',parseMoney($('#pixValor').value),'CE CAMPO BOM FUTSAL','CAMPO BOM',$('#pixTx').value||'CLUBE');
+   const out=$('#pixOut');out.innerHTML='';out.appendChild(qrCanvas(payload,220));
+   const p=document.createElement('p');p.className='mut';p.style.wordBreak='break-all';p.textContent=payload;out.appendChild(p);};
+ }
+ if(aba==='ferr'){
+  c.innerHTML=`<div class="card"><h3>🧰 Estoque de material</h3>
+   <table><tr><th>Item</th><th>Qtd</th><th>Preço</th><th>Valor em estoque</th></tr>
+   ${(dados.estoque||[]).map((e,i)=>`<tr><td>${esc(e.nome)}</td><td>${e.qtd}</td><td class="pos">${brl(e.preco||0)}</td><td class="pos">${brl((e.qtd||0)*(e.preco||0))}</td>
+    ${admin()?`<td><button class="ghost small" data-est="${i}:-1">−1</button> <button class="ghost small" data-est="${i}:1">+1</button></td>`:''}</tr>`).join('')||'<tr><td class="mut">Estoque vazio.</td></tr>'}</table>
+   ${admin()?`<div class="row"><div><label>Item</label><input id="estNome" placeholder="Conjunto branco nº 4 M"></div>
+    <div><label>Qtd</label><input id="estQtd" type="number" value="1"></div>
+    <div><label>Preço venda</label><input id="estPreco" placeholder="110,00"></div>
+    <div><button id="estAdd">Adicionar</button></div></div>`:''}</div>
+  <div class="card"><h3>✅ Tarefas da diretoria</h3>
+   ${(dados.tarefas||[]).map((t,i)=>`<p><label style="color:var(--txt)"><input type="checkbox" data-tarefa="${i}" ${t.feita?'checked':''} style="width:auto" ${admin()?'':'disabled'}> ${esc(t.texto)} ${t.prazo?'<span class="mut">até '+dbr(t.prazo)+'</span>':''} ${t.responsavel?'<span class="tag">'+esc(t.responsavel)+'</span>':''}</label></p>`).join('')||'<p class="mut">Sem tarefas.</p>'}
+   ${admin()?`<div class="row"><div><label>Tarefa</label><input id="tarTexto"></div><div><label>Prazo</label><input type="date" id="tarPrazo"></div>
+    <div><label>Responsável</label><input id="tarResp"></div><div><button id="tarAdd">Adicionar</button></div></div>`:''}</div>
+  <div class="card"><h3>📁 Documentos e atas (links)</h3>
+   ${(dados.documentos||[]).map(d=>`<p>📄 <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.nome)}</a> <span class="mut">${esc(d.obs||'')}</span></p>`).join('')||'<p class="mut">Sem documentos.</p>'}
+   ${admin()?`<div class="row"><div><label>Nome</label><input id="docNome" placeholder="Ata assembleia"></div>
+    <div><label>Link (Drive etc.)</label><input id="docUrl" placeholder="https://"></div>
+    <div><button id="docAdd">Adicionar</button></div></div>`:''}</div>
+  <div class="card"><h3>💬 Cobrança de sócios no WhatsApp</h3>
+   ${dados.socios.map((s,i)=>{const tel=(s.whatsapp||'').replace(/\D/g,'');const txt=encodeURIComponent(`Olá, ${s.nome}! Mensalidade do sócio ${s.codigo} (${s.plano}) de ${brl(s.mensalidade)} vence dia ${s.diaVencimento}. Pix chave CNPJ do clube: 60824097000189. Obrigado por apoiar o Campo Bom Futsal! 💙❤️`);
+    return `<p><b>${s.codigo} — ${esc(s.nome)}</b> ${tel?`<a href="https://wa.me/${tel.startsWith('55')?tel:'55'+tel}?text=${txt}" target="_blank" rel="noopener noreferrer"><button class="ghost small">Cobrar no WhatsApp</button></a>`:'<span class="mut">sem WhatsApp cadastrado</span>'}
+    ${admin()?`<button class="ghost small" data-wa-socio="${i}">Cadastrar WhatsApp</button>`:''}</p>`}).join('')}</div>
+  ${admin()?`<div class="card"><h3>🛡️ Auditoria (quem fez o quê)</h3>
+   <table>${(dados.auditoria||[]).slice(0,30).map(a=>`<tr><td>${esc((a.quando||'').slice(0,16).replace('T',' '))}</td><td>${esc(a.quem)}</td><td>${esc(a.aba||'')}</td><td>${esc(a.acao||'')}</td></tr>`).join('')||'<tr><td class="mut">Sem registros ainda.</td></tr>'}</table>
+   <p class="mut">Backup: use “Exportar dados atualizados (criptografado)” na tela Lançamento e guarde o arquivo. Sessão encerra sozinha após 15 min sem uso.</p></div>`:''}`;
+  document.querySelectorAll('[data-est]').forEach(b=>b.onclick=()=>{const[i,d]=b.dataset.est.split(':').map(Number);dados.estoque[i].qtd=Math.max(0,(dados.estoque[i].qtd||0)+d);salvar('Estoque atualizado.');});
+  document.querySelectorAll('[data-tarefa]').forEach(ch=>ch.onchange=()=>{dados.tarefas[+ch.dataset.tarefa].feita=ch.checked;salvar('Tarefa atualizada.');});
+  document.querySelectorAll('[data-wa-socio]').forEach(b=>b.onclick=()=>{const s=dados.socios[+b.dataset.waSocio];const v=prompt('WhatsApp do sócio (com DDD):',s.whatsapp||'');if(v!==null){s.whatsapp=v;salvar('WhatsApp do sócio salvo.');}});
+  if(admin()){$('#estAdd').onclick=()=>{if(!$('#estNome').value.trim())return;dados.estoque.push({nome:$('#estNome').value.trim(),qtd:+$('#estQtd').value||0,preco:parseMoney($('#estPreco').value)});salvar('Item de estoque adicionado.');};
+   $('#tarAdd').onclick=()=>{if(!$('#tarTexto').value.trim())return;dados.tarefas.push({texto:$('#tarTexto').value.trim(),prazo:$('#tarPrazo').value,responsavel:$('#tarResp').value.trim(),feita:false});salvar('Tarefa adicionada.');};
+   $('#docAdd').onclick=()=>{const url=$('#docUrl').value.trim();if(!/^https:\/\//.test(url)){alert('Link precisa começar com https://');return;}
+    dados.documentos.push({nome:$('#docNome').value.trim()||url,url,obs:''});salvar('Documento adicionado.');};}
+ }
+
  if(aba==='gestao'&&norm(usuario.name)==='cassiano'){
   const telas=ABAS;
   c.innerHTML=`<div class="card"><h3>👑 Gerenciamento — somente presidente</h3>
