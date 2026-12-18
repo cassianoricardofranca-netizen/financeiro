@@ -64,7 +64,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
 <section id="app" class="hide">
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
 <div><b id="quem"></b> <span class="badge" id="nivel"></span><div class="mut" id="atualizado"></div></div>
-<div style="display:flex;gap:8px"><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
+<div style="display:flex;gap:8px;align-items:center"><button class="ghost small hide" id="sino" title="Alertas" style="position:relative;font-size:18px">🔔<span id="sinoN" style="position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-weight:800"></span></button><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
 </div>
 <nav id="abas"></nav>
 <div id="conteudo"></div>
@@ -115,15 +115,17 @@ $('#entrar').onclick=async()=>{
     if(local){ try{ raw=await tryUnwrap(JSON.parse(local),senha); }catch(e){} }
     if(!raw) raw=await tryUnwrap(entry,senha);
     dataKeyRaw=raw; usuario=entry; dados=await decryptData(raw);
+    if((dados.bloqueados||[]).map(norm).includes(norm(entry.name))&&norm(entry.name)!=='cassiano')throw new Error('bloqueado');
     $('#login').classList.add('hide'); $('#app').classList.remove('hide');
     $('#quem').textContent=entry.name;
     $('#nivel').textContent=entry.role==='admin'?'Acesso total':'Somente consulta';
     $('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);
     montarAbas(); render();
     if(entry.mustChange && !local) setTimeout(()=>trocarSenha(true),300);
-  }catch(e){ $('#loginErr').textContent='Nome ou senha não conferem.'; }
+  }catch(e){ $('#loginErr').textContent=e&&e.message==='bloqueado'?'Acesso bloqueado pelo presidente. Fale com o Cassiano.':'Nome ou senha não conferem.'; }
 };
 $('#sair').onclick=()=>location.reload();
+$('#sino').onclick=()=>{aba='alertas';montarAbas();render();window.scrollTo({top:0,behavior:'smooth'});};
 
 async function trocarSenha(primeiro){
   const nova=prompt((primeiro?'Primeiro acesso: crie sua senha pessoal (mínimo 8 caracteres).\n':'')+'Nova senha:');
@@ -145,7 +147,7 @@ const soma=(arr,f)=>arr.reduce((a,x)=>a+(f(x)||0),0);
 const valCls=(v,saldo)=>saldo?(v>=0?'saldoPos':'saldoNeg'):(v>=0?'pos':'neg');
 const admin=()=>usuario&&usuario.role==='admin';
 function ensure(){
- dados.lancamentos??=[]; dados.previsao??=[]; dados.socios??=[]; dados.patrocinadores??=[]; dados.pendencias??=[];
+ dados.permissoes??={};dados.bloqueados??=[];dados.lancamentos??=[]; dados.previsao??=[]; dados.socios??=[]; dados.patrocinadores??=[]; dados.pendencias??=[];
  if(!dados.centros) dados.centros=[
   ['Plano de sócios','receita'],['Patrocínio','receita'],['Rifa','receita'],['Ingressos','receita'],['Doação','receita'],['Venda de material','receita'],['Outras receitas','receita'],
   ['Taxas','despesa'],['Almoço','despesa'],['Janta','despesa'],['Lanche','despesa'],['Uber','despesa'],['Transporte','despesa'],['Despesas de jogo','despesa'],['Federação','despesa'],['Uniformes/material','despesa'],['Outras despesas','despesa']
@@ -162,18 +164,21 @@ function ensure(){
 function montarAbas(){
  ensure();
  const n=alertas().filter(a=>a.nivel==='vermelho').length;
- const abas=ABAS;
+ const presidente=norm(usuario.name)==='cassiano';
+ let abas=ABAS.filter(([id])=>{const perm=dados.permissoes[usuario.name];return presidente||!perm||perm.includes(id);});
+ if(presidente)abas=[...abas,['gestao','👑 Gerenciamento']];
+ const sino=$('#sino');if(sino){sino.classList.toggle('hide',!admin());$('#sinoN').textContent=n||'';$('#sinoN').style.display=n?'':'none';}
  $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}${id==='alertas'&&n?' ('+n+')':''}</button>`).join('');
  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
 }
 function salvar(msg){dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte na tela Lançamento e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
 function alertas(){
  ensure();const h=hoje(),out=[];
- dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento<h).forEach(p=>out.push({nivel:'vermelho',texto:`${p.tipo==='receber'?'Recebimento vencido':'Conta vencida'}: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
- dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento>=h&&p.vencimento<=new Date(Date.now()+7*864e5).toISOString().slice(0,10)).forEach(p=>out.push({nivel:'amarelo',texto:`Vence em até 7 dias: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
- dados.socios.forEach(s=>{const ult=(s.pagamentos||[]).slice(-1)[0];if(!ult)out.push({nivel:'vermelho',texto:`Sócio sem mensalidade registrada: ${s.codigo} ${s.nome} — ${brl(s.mensalidade)}`});});
- dados.patrocinadores.forEach(p=>(p.parcelas||[]).filter(x=>x.status!=='pago'&&x.vencimento<h).forEach(x=>out.push({nivel:'vermelho',texto:`Parcela patrocinador vencida: ${p.nome} ${x.numero}/${p.parcelas.length} — ${dbr(x.vencimento)} — ${brl(x.valor)}`})));
- dados.pendencias.forEach(p=>out.push({nivel:'amarelo',texto:'Pendência: '+p}));
+ dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento<h).forEach(p=>out.push({nivel:'vermelho',destino:'prev',texto:`${p.tipo==='receber'?'Recebimento vencido':'Conta vencida'}: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
+ dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento>=h&&p.vencimento<=new Date(Date.now()+7*864e5).toISOString().slice(0,10)).forEach(p=>out.push({nivel:'amarelo',destino:'prev',texto:`Vence em até 7 dias: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
+ dados.socios.forEach(s=>{const ult=(s.pagamentos||[]).slice(-1)[0];if(!ult)out.push({nivel:'vermelho',destino:'socios',texto:`Sócio sem mensalidade registrada: ${s.codigo} ${s.nome} — ${brl(s.mensalidade)}`});});
+ dados.patrocinadores.forEach(p=>(p.parcelas||[]).filter(x=>x.status!=='pago'&&x.vencimento<h).forEach(x=>out.push({nivel:'vermelho',destino:'patr',texto:`Parcela patrocinador vencida: ${p.nome} ${x.numero}/${p.parcelas.length} — ${dbr(x.vencimento)} — ${brl(x.valor)}`})));
+ dados.pendencias.forEach(p=>out.push({nivel:'amarelo',destino:'prev',texto:'Pendência: '+p}));
  return out;
 }
 const COTAS={'Master':30000,'Diamante':10000,'Ouro':7000,'Prata':4000,'Bronze':2000,'Personalizada':0};
@@ -234,7 +239,8 @@ function render(){
   $('#dia').onchange=calc;calc();
  }
  if(aba==='alertas'){
-  const a=alertas();c.innerHTML=`<div class="card"><h3>Alertas</h3>${a.length?a.map(x=>`<div class="${x.nivel==='vermelho'?'alerta':'aviso'}">${esc(x.texto)}</div>`).join(''):'<p>Nenhum alerta.</p>'}</div>`;
+  const a=alertas();c.innerHTML=`<div class="card"><h3>🔔 Alertas — toque para corrigir</h3>${a.length?a.map(x=>`<div class="${x.nivel==='vermelho'?'alerta':'aviso'}" data-destino="${x.destino||'resumo'}" style="cursor:pointer">${esc(x.texto)} <b>→ corrigir</b></div>`).join(''):'<p>Nenhum alerta. 🎉</p>'}</div>`;
+  document.querySelectorAll('[data-destino]').forEach(el=>el.onclick=()=>{aba=el.dataset.destino;montarAbas();render();window.scrollTo({top:0,behavior:'smooth'});});
  }
  if(aba==='lanc'){
   let ls=[...dados.lancamentos].sort((a,b)=>b.data.localeCompare(a.data));
@@ -389,6 +395,50 @@ function render(){
   $('#aExport').onclick=async()=>{const enc=await encryptData(dataKeyRaw,dados);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...vault,data:enc},null,2)],{type:'application/json'}));a.download='dados.enc.json';a.click();};
  }
+ if(aba==='gestao'&&norm(usuario.name)==='cassiano'){
+  const telas=ABAS;
+  c.innerHTML=`<div class="card"><h3>👑 Gerenciamento — somente presidente</h3>
+   <p class="mut">Controle total: permissões por tela, cadastrar usuários, bloquear/desbloquear e redefinir senha inicial. Depois de alterar, exporte e envie ao Mosqueteiro para publicar para todos.</p>
+   ${vault.users.map(u=>{const perm=dados.permissoes[u.name];const bloq=(dados.bloqueados||[]).map(norm).includes(norm(u.name));
+    return `<div class="card" style="box-shadow:none;border:1px solid #edf0f7"><b>${esc(u.name)}</b>
+     <span class="tag">${u.role==='admin'?'Acesso total':'Consulta'}</span>${bloq?' <span class="tag" style="background:#ffe1e1;color:var(--red)">BLOQUEADO</span>':''}
+     <div style="margin:8px 0">${telas.map(([id,t])=>`<label style="display:inline-block;margin:3px 10px 3px 0;color:var(--txt)"><input type="checkbox" data-perm="${esc(u.name)}:${id}" ${!perm||perm.includes(id)?'checked':''} style="width:auto"> ${t}</label>`).join('')}</div>
+     ${norm(u.name)!=='cassiano'?`<button class="ghost small" data-bloquear="${esc(u.name)}">${bloq?'Desbloquear':'Bloquear'} acesso</button>
+     <button class="ghost small" data-reset="${esc(u.name)}">Redefinir senha inicial</button>`:''}</div>`}).join('')}
+   <p><button id="gSalvarPerm">Salvar permissões</button>
+   <button class="ghost" id="gExport">Exportar dados + usuários (criptografado)</button></p></div>
+  <div class="card"><h3>Cadastrar novo usuário</h3><div class="row">
+   <div><label>Nome (login)</label><input id="gNome" placeholder="Ex.: Maria"></div>
+   <div><label>Senha inicial</label><input id="gSenha" placeholder="Mínimo 8 caracteres"></div>
+   <div><label>Nível</label><select id="gNivel"><option value="consulta">Somente consulta</option><option value="admin">Acesso total</option></select></div></div>
+   <p><button id="gAdd">Cadastrar usuário</button></p>
+   <p class="mut">O novo usuário entra com nome + senha inicial e troca a senha no primeiro acesso. Vale para todos após exportar e publicar.</p></div>`;
+  const exportar=async()=>{const enc=await encryptData(dataKeyRaw,dados);
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...vault,data:enc},null,2)],{type:'application/json'}));a.download='dados.enc.json';a.click();};
+  $('#gExport').onclick=exportar;
+  $('#gSalvarPerm').onclick=()=>{vault.users.forEach(u=>{dados.permissoes[u.name]=telas.filter(([id])=>{
+    const el=document.querySelector(`[data-perm="${CSS.escape(u.name)}:${id}"]`);return el&&el.checked;}).map(([id])=>id);});
+   salvar('Permissões salvas.');};
+  document.querySelectorAll('[data-bloquear]').forEach(b=>b.onclick=()=>{const nome=b.dataset.bloquear;
+   dados.bloqueados=dados.bloqueados||[];
+   if(dados.bloqueados.map(norm).includes(norm(nome)))dados.bloqueados=dados.bloqueados.filter(x=>norm(x)!==norm(nome));
+   else dados.bloqueados.push(nome);
+   salvar('Acesso de '+nome+' atualizado.');});
+  const wrapSenha=async senha=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+   const k=await deriveKey(senha,salt);const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,dataKeyRaw);
+   return {salt:b64(salt),iv:b64(iv),wrapped:b64(wrapped)};};
+  document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=async()=>{const nome=b.dataset.reset;
+   const nova=prompt('Nova senha inicial de '+nome+' (mínimo 8):');if(!nova||nova.length<8)return;
+   const u=vault.users.find(x=>x.name===nome);Object.assign(u,await wrapSenha(nova),{mustChange:true});
+   alert('Senha inicial de '+nome+' redefinida. Exporte e publique para valer.');exportar();});
+  $('#gAdd').onclick=async()=>{const nome=$('#gNome').value.trim(),senha=$('#gSenha').value;
+   if(!nome||senha.length<8){alert('Preencha nome e senha inicial (mínimo 8).');return;}
+   if(vault.users.some(u=>norm(u.name)===norm(nome))){alert('Já existe usuário com esse nome.');return;}
+   vault.users.push({name:nome,role:$('#gNivel').value,mustChange:true,...await wrapSenha(senha)});
+   dados.permissoes[nome]=telas.map(([id])=>id);
+   alert('Usuário '+nome+' cadastrado. Exporte e publique para ele conseguir entrar.');salvar('Usuário cadastrado.');};
+ }
+
 }
 /* QRCode for JavaScript - Copyright (c) 2009 Kazuhiko Arase - MIT license - http://www.d-project.com/ */
 var QRMode={
