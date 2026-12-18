@@ -25,7 +25,9 @@ async function sbFetch(path,opts={},retry=true){
 }
 let sbFalhas=[];
 const sbGet=t=>sbFetch('/rest/v1/'+t+'?select=*').catch(e=>{sbFalhas.push(t);return[];});
-function guardarSessao(){try{sessionStorage.setItem('cecb-sb-session',JSON.stringify(sbSession))}catch(e){}}
+let manterLogado=false;
+function guardarSessao(){try{const payload=JSON.stringify({...sbSession,_manter:manterLogado,_expira:manterLogado?(sbSession._expira&&sbSession._expira>Date.now()?sbSession._expira:Date.now()+30*24*60*60*1000):null});(manterLogado?localStorage:sessionStorage).setItem('cecb-sb-session',payload);(manterLogado?sessionStorage:localStorage).removeItem('cecb-sb-session');}catch(e){}}
+function limparSessao(){try{sessionStorage.removeItem('cecb-sb-session');localStorage.removeItem('cecb-sb-session');}catch(e){}}
 async function sbRefresh(){
   if(!sbSession||!sbSession.refresh_token)return false;
   try{sbSession=await sbFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',noAuth:true,body:JSON.stringify({refresh_token:sbSession.refresh_token})});guardarSessao();return true}catch(e){return false}
@@ -205,6 +207,7 @@ $('#loginForm').onsubmit=async(ev)=>{
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!$('#senha').value){$('#loginErr').textContent='Informe e-mail e senha.';return;}
   $('#entrar').disabled=true;$('#loginErr').textContent='Verificando…';
   try{
+    manterLogado=$('#manterLogado').checked;
     sbSession=await sbFetch('/auth/v1/token?grant_type=password',{method:'POST',noAuth:true,
       body:JSON.stringify({email,password:$('#senha').value})});
     guardarSessao();await entrarComSessao();
@@ -221,7 +224,7 @@ $('#recuperar').onclick=async()=>{
   catch(e){$('#loginErr').textContent='Não foi possível enviar agora. Tente de novo em instantes.';}
 };
 $('#sair').onclick=async()=>{try{await sbFetch('/auth/v1/logout',{method:'POST'})}catch(e){}
-  sessionStorage.removeItem('cecb-sb-session');location.reload();};
+  limparSessao();location.reload();};
 const aplicarTema=()=>{const escuro=localStorage.getItem('cecb-tema')==='escuro';document.body.classList.toggle('dark',escuro);$('#tema').textContent=escuro?'☀️':'🌙';};
 $('#tema').onclick=()=>{localStorage.setItem('cecb-tema',document.body.classList.contains('dark')?'claro':'escuro');aplicarTema();};
 aplicarTema();
@@ -247,8 +250,8 @@ $('#trocarSenha').onclick=()=>trocarSenha();
     if(h.get('access_token')){sbSession={access_token:h.get('access_token'),refresh_token:h.get('refresh_token')};
       guardarSessao();history.replaceState(null,'',location.pathname);
       await entrarComSessao();setTimeout(()=>trocarSenha(),400);return;}
-    const salvo=sessionStorage.getItem('cecb-sb-session');
-    if(salvo){sbSession=JSON.parse(salvo);
+    const salvo=localStorage.getItem('cecb-sb-session')||sessionStorage.getItem('cecb-sb-session');
+    if(salvo){sbSession=JSON.parse(salvo);manterLogado=!!sbSession._manter;if(manterLogado&&(!sbSession._expira||Date.now()>sbSession._expira)){limparSessao();sbSession=null;throw new Error('sessao-expirada');}
       try{await entrarComSessao();return;}catch(e){if(await sbRefresh())await entrarComSessao();}}
   }catch(e){/* fica na tela de login */}
 })();
@@ -339,7 +342,7 @@ function periodoRange(tipo,refISO,iniCustom,fimCustom){
 }
 //PURE-END
 let sessaoTimer=null;function iniciarTimeoutSessao(){const reset=()=>{clearTimeout(sessaoTimer);sessaoTimer=setTimeout(async()=>{try{await sbFetch('/auth/v1/logout',{method:'POST'})}catch(e){}
-   sessionStorage.removeItem('cecb-sb-session');alert('Sessão encerrada por inatividade (15 min), por segurança.');location.reload();},15*60*1000);};['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,reset,{passive:true}));reset();}
+   limparSessao();alert('Sessão encerrada por inatividade, por segurança.');location.reload();},(manterLogado?12*60:15)*60*1000);};['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,reset,{passive:true}));reset();}
 function baixar(nome,conteudo,tipo){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo||'text/plain;charset=utf-8'}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
 function csvEsc(v){let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
 function qrCanvas(texto,box){const qr=new QRCodeGen(0,QRErrorCorrectLevel.M);qr.addData(texto);qr.make();const n=qr.getModuleCount();const cv=document.createElement('canvas');cv.width=box;cv.height=box;const x=cv.getContext('2d');const cell=box/(n+8);x.fillStyle='#fff';x.fillRect(0,0,box,box);x.fillStyle='#000';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))x.fillRect((c+4)*cell,(r+4)*cell,Math.ceil(cell),Math.ceil(cell));return cv;}

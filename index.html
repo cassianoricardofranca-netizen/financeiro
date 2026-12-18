@@ -31,6 +31,7 @@
 <label for="email">E-mail</label><input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required placeholder="seu@email.com">
 <label for="senha">Senha</label>
 <div style="display:flex;gap:8px"><input id="senha" type="password" autocomplete="current-password" required style="flex:1"><button type="button" class="ghost small" id="verSenha" aria-label="Mostrar ou ocultar a senha">👁️</button></div>
+<label class="manterLogado"><input type="checkbox" id="manterLogado"> Manter logado neste aparelho <span>(só em aparelho pessoal; expira em 30 dias)</span></label>
 <p id="loginErr" class="err" role="alert" aria-live="polite"></p>
 <button type="submit" id="entrar" style="width:100%">Entrar</button>
 <p><button type="button" class="ghost small" id="recuperar" style="width:100%">Esqueci a senha / primeiro acesso por convite</button></p>
@@ -41,7 +42,7 @@
 <section id="app" class="hide">
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
 <div><b id="quem"></b> <span class="badge" id="nivel"></span><div class="mut" id="atualizado"></div></div>
-<div style="display:flex;gap:8px;align-items:center"><button class="ghost small hide" id="sino" title="Alertas" style="position:relative;font-size:18px">🔔<span id="sinoN" style="position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-weight:800"></span></button><button class="ghost small" id="tema" title="Tema escuro/claro">🌙</button><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
+<div style="display:flex;gap:8px;align-items:center"><button class="ghost small hide" id="sino" title="Alertas" style="position:relative;font-size:18px">🔔<span id="sinoN" style="position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-weight:800"></span></button><button class="ghost small" id="tema" title="Tema escuro/claro">🌙</button><button class="ghost small" id="mfaBtn">MFA</button><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
 </div>
 <nav id="abas" aria-label="Telas do financeiro"></nav>
 <div id="conteudo"></div>
@@ -56,6 +57,14 @@
 <p id="senhaErr" class="err" role="alert" aria-live="polite"></p>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" id="senhaSalvar" style="flex:1">Salvar nova senha</button><button type="button" class="ghost" id="senhaCancelar">Cancelar</button></div>
 </form></dialog>
+<dialog id="mfaDialog" aria-labelledby="mfaTitulo" style="border:0;border-radius:16px;padding:22px;max-width:min(440px,92vw);width:100%">
+<h3 id="mfaTitulo" style="margin-top:0">Verificação em duas etapas (MFA)</h3>
+<p class="mut" id="mfaInfo">Use um app autenticador (Google Authenticator, Microsoft Authenticator ou similar).</p>
+<div id="mfaQr" style="text-align:center"></div>
+<form id="mfaForm"><label for="mfaCodigo">Código de 6 dígitos</label>
+<input id="mfaCodigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+<p id="mfaErr" class="err" role="alert" aria-live="polite"></p>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" id="mfaSalvar" style="flex:1">Confirmar</button><button type="button" class="ghost" id="mfaCancelar">Cancelar</button></div></form></dialog>
 <footer>Valores dos registros do clube, não é extrato bancário</footer>
 
 <script src="app.js" defer></script>
