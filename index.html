@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1f44">
+<title>Financeiro Campo Bom Futsal — Diretoria</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--navy:#0a1f44;--red:#d71920;--bg:#f4f6fb;--card:#fff;--txt:#16233f;--mut:#68738c;--ok:#0a7d42;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:linear-gradient(135deg,var(--navy),#12306b);color:#fff;padding:22px 18px 18px}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(10,31,68,.08)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi b{font-size:24px;display:block}.kpi span{color:var(--mut);font-size:13px}
+label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #ccd4e4;border-radius:10px;font-size:16px;background:#fff}
+button{background:var(--red);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:600;cursor:pointer}
+button.ghost{background:#e8edf7;color:var(--navy)}button.small{padding:7px 12px;font-size:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+nav button{background:#e8edf7;color:var(--navy)}nav button.on{background:var(--navy);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 6px;border-bottom:1px solid #edf0f7;text-align:left;vertical-align:top}
+.pos{color:var(--ok);font-weight:700}.neg{color:var(--red);font-weight:700}.mut{color:var(--mut);font-size:13px}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;background:#e8edf7;font-size:12px;font-weight:600}
+.err{color:var(--red);font-weight:600}.hide{display:none}
+footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
+</style>
+</head>
+<body>
+<header>
+<h1>💙❤️ Financeiro — Campo Bom Futsal</h1>
+<p>Consulta da diretoria e do conselho · temporada 2027</p>
+</header>
+<main>
+<section id="login" class="card">
+<h2>Acesso</h2>
+<p class="mut">Entre com seu nome e a senha recebida. Os dados financeiros ficam criptografados; só abrem com a senha de cada pessoa.</p>
+<label>Nome</label><input id="nome" autocomplete="username" placeholder="Ex.: Croaci">
+<label>Senha</label><input id="senha" type="password" autocomplete="current-password">
+<p id="loginErr" class="err"></p>
+<button id="entrar" style="width:100%">Entrar</button>
+<p class="mut">Atalho no celular: Android/Chrome → menu ⋮ → “Adicionar à tela inicial”. iPhone/Safari → Compartilhar → “Adicionar à Tela de Início”.</p>
+</section>
+
+<section id="app" class="hide">
+<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+<div><b id="quem"></b> <span class="badge" id="nivel"></span><div class="mut" id="atualizado"></div></div>
+<div style="display:flex;gap:8px"><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
+</div>
+<nav id="abas"></nav>
+<div id="conteudo"></div>
+</section>
+</main>
+<footer>Clube Esportivo Campo Bom Futsal · valores dos registros do clube, não é extrato bancário</footer>
+
+<script>
+const $=s=>document.querySelector(s);
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const brl=v=>(v<0?'-':'')+'R$ '+Math.abs(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dbr=d=>d?d.split('-').reverse().join('/'):'—';
+let vault=null, dados=null, usuario=null, dataKeyRaw=null, aba='resumo';
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+
+async function deriveKey(senha,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function tryUnwrap(entry,senha){
+  const k=await deriveKey(senha,ub64(entry.salt));
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(entry.iv)},k,ub64(entry.wrapped));
+  return new Uint8Array(raw);
+}
+async function decryptData(raw){
+  const k=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(vault.data.iv)},k,ub64(vault.data.ciphertext));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function encryptData(raw,obj){
+  const k=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));
+  return {iv:b64(iv),ciphertext:b64(ct)};
+}
+
+$('#entrar').onclick=async()=>{
+  $('#loginErr').textContent='Verificando…';
+  try{
+    if(!vault) vault=await (await fetch('dados.enc.json',{cache:'no-store'})).json();
+    const nome=norm($('#nome').value), senha=$('#senha').value;
+    const entry=vault.users.find(u=>norm(u.name)===nome);
+    if(!entry) throw 0;
+    // senha pessoal trocada neste aparelho tem prioridade
+    let raw=null;
+    const local=localStorage.getItem('cecb-wrap-'+nome);
+    if(local){ try{ raw=await tryUnwrap(JSON.parse(local),senha); }catch(e){} }
+    if(!raw) raw=await tryUnwrap(entry,senha);
+    dataKeyRaw=raw; usuario=entry; dados=await decryptData(raw);
+    $('#login').classList.add('hide'); $('#app').classList.remove('hide');
+    $('#quem').textContent=entry.name;
+    $('#nivel').textContent=entry.role==='admin'?'Acesso total':'Somente consulta';
+    $('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);
+    montarAbas(); render();
+    if(entry.mustChange && !local) setTimeout(()=>trocarSenha(true),300);
+  }catch(e){ $('#loginErr').textContent='Nome ou senha não conferem.'; }
+};
+$('#sair').onclick=()=>location.reload();
+
+async function trocarSenha(primeiro){
+  const nova=prompt((primeiro?'Primeiro acesso: crie sua senha pessoal (mínimo 8 caracteres).\n':'')+'Nova senha:');
+  if(!nova) return;
+  if(nova.length<8){ alert('Senha muito curta (mínimo 8).'); return; }
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const k=await deriveKey(nova,salt);
+  const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,dataKeyRaw);
+  localStorage.setItem('cecb-wrap-'+norm(usuario.name),JSON.stringify({salt:b64(salt),iv:b64(iv),wrapped:b64(wrapped)}));
+  alert('Senha pessoal salva neste aparelho. Nos outros aparelhos, use a senha inicial na primeira vez e troque também.');
+}
+$('#trocarSenha').onclick=()=>trocarSenha(false);
+
+const ABAS=[['resumo','Resumo'],['lanc','Entradas e saídas'],['prev','Previsão'],['socios','Sócios'],['patr','Patrocinadores']];
+function montarAbas(){
+  const abas=usuario.role==='admin'?[...ABAS,['admin','Administrar']]:ABAS;
+  $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}</button>`).join('');
+  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
+}
+const soma=(arr,f)=>arr.reduce((a,x)=>a+f(x),0);
+function render(){
+  const c=$('#conteudo');
+  const entradas=dados.lancamentos.filter(l=>l.tipo==='entrada'), saidas=dados.lancamentos.filter(l=>l.tipo==='saida');
+  const totE=soma(entradas,l=>l.valor), totS=soma(saidas,l=>l.valor);
+  if(aba==='resumo'){
+    const hoje=new Date().toISOString().slice(0,10);
+    c.innerHTML=`<div class="grid">
+      <div class="card kpi"><span>Saldo dos registros</span><b>${brl(totE-totS)}</b><span>não é saldo em banco</span></div>
+      <div class="card kpi"><span>Entradas</span><b class="pos">${brl(totE)}</b></div>
+      <div class="card kpi"><span>Saídas registradas</span><b class="neg">${brl(totS)}</b></div>
+      <div class="card kpi"><span>A receber previsto</span><b>${brl(soma(dados.previsao.filter(p=>p.tipo==='receber'),p=>p.valor))}</b></div>
+      <div class="card kpi"><span>A pagar previsto</span><b>${brl(soma(dados.previsao.filter(p=>p.tipo==='pagar'),p=>p.valor))}</b></div>
+    </div>
+    <div class="card"><h3>Total do dia</h3>
+    <input type="date" id="dia" value="${hoje}" style="max-width:220px">
+    <div id="diaOut" style="margin-top:10px"></div></div>
+    <div class="card"><h3>Pendências</h3><ul>${dados.pendencias.map(p=>`<li>${p}</li>`).join('')}</ul></div>`;
+    const calc=()=>{
+      const d=$('#dia').value, ls=dados.lancamentos.filter(l=>l.data===d);
+      const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor), s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
+      $('#diaOut').innerHTML=ls.length?`Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Total do dia <b>${brl(e-s)}</b>`:'<span class="mut">Sem lançamentos neste dia.</span>';
+    };
+    $('#dia').onchange=calc; calc();
+  }
+  if(aba==='lanc'){
+    const rows=[...dados.lancamentos].sort((a,b)=>b.data.localeCompare(a.data)).map(l=>
+      `<tr><td>${dbr(l.data)}</td><td>${l.descricao}<div class="mut">Origem: ${l.origem}</div></td>
+       <td class="${l.tipo==='entrada'?'pos':'neg'}">${l.tipo==='entrada'?'+':'−'} ${brl(l.valor)}</td></tr>`).join('');
+    c.innerHTML=`<div class="card"><h3>Entradas e saídas</h3><table>${rows||'<tr><td class="mut">Nenhum lançamento.</td></tr>'}</table></div>`;
+  }
+  if(aba==='prev'){
+    const sec=t=>dados.previsao.filter(p=>p.tipo===t).sort((a,b)=>(a.vencimento||'9999').localeCompare(b.vencimento||'9999'))
+      .map(p=>`<tr><td>${dbr(p.vencimento)}</td><td>${p.descricao}<div class="mut">Origem: ${p.origem}${p.obs?' · '+p.obs:''}</div></td><td><b>${p.valor?brl(p.valor):'a conferir'}</b></td></tr>`).join('');
+    c.innerHTML=`<div class="card"><h3>Contas a receber</h3><table>${sec('receber')}</table></div>
+                 <div class="card"><h3>Contas a pagar</h3><table>${sec('pagar')||'<tr><td class="mut">Nada previsto.</td></tr>'}</table></div>`;
+  }
+  if(aba==='socios'){
+    const rows=dados.socios.map(s=>`<tr><td><b>${s.codigo}</b></td><td>${s.plano}</td><td>${brl(s.mensalidade)}/mês</td><td>${s.status}</td></tr>`).join('');
+    c.innerHTML=`<div class="card"><h3>Plano de sócios</h3><table><tr><th>Código</th><th>Plano</th><th>Mensalidade</th><th>Situação</th></tr>${rows}</table>
+    <p class="mut">Recorrente dos pagantes: ${brl(dados.sociosRecorrente)}/mês · potencial com todos em dia: ${brl(dados.sociosPotencial)}/mês · próximo vencimento: ${dbr(dados.sociosVencimento)}</p></div>`;
+  }
+  if(aba==='patr'){
+    const rows=dados.patrocinadores.map(p=>`<tr><td><b>${p.nome}</b><div class="mut">${p.obs||''}</div></td><td>${p.cota}</td><td>${brl(p.valor)}</td><td>${p.status}</td></tr>`).join('');
+    c.innerHTML=`<div class="card"><h3>Patrocinadores 2027</h3><table><tr><th>Empresa</th><th>Cota</th><th>Valor</th><th>Situação</th></tr>${rows}</table></div>`;
+  }
+  if(aba==='admin' && usuario.role==='admin'){
+    c.innerHTML=`<div class="card"><h3>Novo lançamento</h3>
+      <label>Tipo</label><select id="aTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select>
+      <label>Data</label><input type="date" id="aData" value="${new Date().toISOString().slice(0,10)}">
+      <label>Descrição</label><input id="aDesc" placeholder="Ex.: Mensalidade sócio SF003">
+      <label>Origem</label><input id="aOrigem" placeholder="Ex.: Sócios / Patrocínio / Material">
+      <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90">
+      <p><button id="aAdd">Adicionar</button></p>
+      <p class="mut">As alterações ficam neste aparelho até exportar o arquivo atualizado e publicar no GitHub (Mosqueteiro faz a publicação). Assim, nenhum dado fica aberto no repositório público.</p>
+      <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p>
+    </div>`;
+    $('#aAdd').onclick=()=>{
+      const valor=parseFloat($('#aValor').value.replace('.','').replace(',','.'));
+      if(!$('#aDesc').value||!(valor>0)){alert('Preencha descrição e valor.');return;}
+      dados.lancamentos.push({tipo:$('#aTipo').value,data:$('#aData').value,descricao:$('#aDesc').value,origem:$('#aOrigem').value||'—',valor});
+      dados.atualizadoEm=new Date().toISOString().slice(0,10);
+      localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));
+      alert('Lançamento adicionado. Exporte e envie para publicar para todos.');
+      aba='lanc'; montarAbas(); render();
+    };
+    $('#aExport').onclick=async()=>{
+      const enc=await encryptData(dataKeyRaw,dados);
+      const out=JSON.stringify({...vault,data:enc},null,2);
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([out],{type:'application/json'}));
+      a.download='dados.enc.json'; a.click();
+    };
+  }
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
