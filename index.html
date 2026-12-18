@@ -26,6 +26,13 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 6px;b
 .pos{color:var(--ok);font-weight:700}.neg{color:var(--red);font-weight:700}.mut{color:var(--mut);font-size:13px}
 .badge{display:inline-block;padding:2px 9px;border-radius:99px;background:#e8edf7;font-size:12px;font-weight:600}
 .err{color:var(--red);font-weight:600}.hide{display:none}
+.saldoPos{color:#1455d9;font-weight:800}.saldoNeg{color:var(--red);font-weight:800}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.cal div{border:1px solid #e3e8f4;border-radius:10px;padding:8px;min-height:64px;font-size:13px;cursor:pointer;background:#fff}
+.cal .dow{min-height:0;text-align:center;font-weight:700;background:#e8edf7;cursor:default}.cal .fora{opacity:.35}.cal .hoje{outline:2px solid var(--navy)}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;background:#eef2fb;font-size:12px;margin:2px}
+.alerta{border-left:5px solid var(--red);padding:10px;background:#fff5f5;border-radius:8px;margin:8px 0}
+.aviso{border-left:5px solid #d97706;padding:10px;background:#fffaf0;border-radius:8px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:150px}
 footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
 </style>
 </head>
@@ -121,86 +128,207 @@ async function trocarSenha(primeiro){
 }
 $('#trocarSenha').onclick=()=>trocarSenha(false);
 
-const ABAS=[['resumo','Resumo'],['lanc','Entradas e saídas'],['prev','Previsão'],['socios','Sócios'],['patr','Patrocinadores']];
-function montarAbas(){
-  const abas=usuario.role==='admin'?[...ABAS,['admin','Administrar']]:ABAS;
-  $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}</button>`).join('');
-  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
+const ABAS=[['resumo','Resumo'],['alertas','Alertas'],['lanc','Entradas e saídas'],['prev','Previsão'],['socios','Sócios'],['patr','Patrocinadores'],['centros','Centros de custo']];
+let calMes=new Date().toISOString().slice(0,7), calDia=null, filtroCentro='', filtroTipo='';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoje=()=>new Date().toISOString().slice(0,10);
+const soma=(arr,f)=>arr.reduce((a,x)=>a+(f(x)||0),0);
+const valCls=(v,saldo)=>saldo?(v>=0?'saldoPos':'saldoNeg'):(v>=0?'pos':'neg');
+const admin=()=>usuario&&usuario.role==='admin';
+function ensure(){
+ dados.lancamentos??=[]; dados.previsao??=[]; dados.socios??=[]; dados.patrocinadores??=[]; dados.pendencias??=[];
+ if(!dados.centros) dados.centros=[
+  ['Plano de sócios','receita'],['Patrocínio','receita'],['Rifa','receita'],['Ingressos','receita'],['Doação','receita'],['Venda de material','receita'],['Outras receitas','receita'],
+  ['Taxas','despesa'],['Almoço','despesa'],['Janta','despesa'],['Lanche','despesa'],['Uber','despesa'],['Transporte','despesa'],['Despesas de jogo','despesa'],['Federação','despesa'],['Uniformes/material','despesa'],['Outras despesas','despesa']
+ ].map(([nome,tipo])=>({nome,tipo,ativo:true}));
+ const det={SO001:{nome:'Cassiano Ricardo França',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[]},
+ SF001:{nome:'Igor Macedo Schmeier',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[{competencia:'2026-12',data:'2026-12-16',valor:20}]},
+ SO002:{nome:'Jeferson Medeiros',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[{competencia:'2026-12',data:'2026-12-16',valor:39.9}]},
+ SF002:{nome:'Jeferson Luis Quebing',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[{competencia:'2026-12',data:'2026-12-16',valor:19.9}]}};
+ dados.socios.forEach(x=>Object.assign(x,det[x.codigo]||{},{nome:x.nome||(det[x.codigo]||{}).nome||x.codigo,diaVencimento:x.diaVencimento||16,pagamentos:x.pagamentos||(det[x.codigo]||{}).pagamentos||[],validade:x.validade||'2027-12-31',adesao:x.adesao||'2026-12-16'}));
+ dados.patrocinadores.forEach(x=>{x.parcelas??=[];x.contato??='';x.inicio??='2027-02-01';});
+ dados.lancamentos.forEach(l=>{l.centro??=(l.origem&&l.origem.includes('sócio')?'Plano de sócios':l.origem||'Outras receitas');l.destino??='lanc';});
+ dados.previsao.forEach(p=>{p.centro??=(p.origem&&p.origem.includes('sócio')?'Plano de sócios':p.origem&&p.origem.includes('Patrocin')?'Patrocínio':p.origem||'Outras despesas');p.status??='aberto';});
 }
-const soma=(arr,f)=>arr.reduce((a,x)=>a+f(x),0);
+function montarAbas(){
+ ensure();
+ const n=alertas().filter(a=>a.nivel==='vermelho').length;
+ const abas=admin()?[...ABAS,['admin','Administrar / Lançar']]:ABAS;
+ $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}${id==='alertas'&&n?' ('+n+')':''}</button>`).join('');
+ document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
+}
+function salvar(msg){dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte em Administrar e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
+function alertas(){
+ ensure();const h=hoje(),out=[];
+ dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento<h).forEach(p=>out.push({nivel:'vermelho',texto:`${p.tipo==='receber'?'Recebimento vencido':'Conta vencida'}: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
+ dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento>=h&&p.vencimento<=new Date(Date.now()+7*864e5).toISOString().slice(0,10)).forEach(p=>out.push({nivel:'amarelo',texto:`Vence em até 7 dias: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
+ dados.socios.forEach(s=>{const ult=(s.pagamentos||[]).slice(-1)[0];if(!ult)out.push({nivel:'vermelho',texto:`Sócio sem mensalidade registrada: ${s.codigo} ${s.nome} — ${brl(s.mensalidade)}`});});
+ dados.patrocinadores.forEach(p=>(p.parcelas||[]).filter(x=>x.status!=='pago'&&x.vencimento<h).forEach(x=>out.push({nivel:'vermelho',texto:`Parcela patrocinador vencida: ${p.nome} ${x.numero}/${p.parcelas.length} — ${dbr(x.vencimento)} — ${brl(x.valor)}`})));
+ dados.pendencias.forEach(p=>out.push({nivel:'amarelo',texto:'Pendência: '+p}));
+ return out;
+}
+function centroOpts(tipo,sel){return dados.centros.filter(c=>c.ativo&&(!tipo||c.tipo===tipo)).map(c=>`<option ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
 function render(){
-  const c=$('#conteudo');
-  const entradas=dados.lancamentos.filter(l=>l.tipo==='entrada'), saidas=dados.lancamentos.filter(l=>l.tipo==='saida');
-  const totE=soma(entradas,l=>l.valor), totS=soma(saidas,l=>l.valor);
-  if(aba==='resumo'){
-    const hoje=new Date().toISOString().slice(0,10);
-    c.innerHTML=`<div class="grid">
-      <div class="card kpi"><span>Saldo dos registros</span><b>${brl(totE-totS)}</b><span>não é saldo em banco</span></div>
-      <div class="card kpi"><span>Entradas</span><b class="pos">${brl(totE)}</b></div>
-      <div class="card kpi"><span>Saídas registradas</span><b class="neg">${brl(totS)}</b></div>
-      <div class="card kpi"><span>A receber previsto</span><b>${brl(soma(dados.previsao.filter(p=>p.tipo==='receber'),p=>p.valor))}</b></div>
-      <div class="card kpi"><span>A pagar previsto</span><b>${brl(soma(dados.previsao.filter(p=>p.tipo==='pagar'),p=>p.valor))}</b></div>
-    </div>
-    <div class="card"><h3>Total do dia</h3>
-    <input type="date" id="dia" value="${hoje}" style="max-width:220px">
-    <div id="diaOut" style="margin-top:10px"></div></div>
-    <div class="card"><h3>Pendências</h3><ul>${dados.pendencias.map(p=>`<li>${p}</li>`).join('')}</ul></div>`;
-    const calc=()=>{
-      const d=$('#dia').value, ls=dados.lancamentos.filter(l=>l.data===d);
-      const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor), s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
-      $('#diaOut').innerHTML=ls.length?`Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Total do dia <b>${brl(e-s)}</b>`:'<span class="mut">Sem lançamentos neste dia.</span>';
-    };
-    $('#dia').onchange=calc; calc();
-  }
-  if(aba==='lanc'){
-    const rows=[...dados.lancamentos].sort((a,b)=>b.data.localeCompare(a.data)).map(l=>
-      `<tr><td>${dbr(l.data)}</td><td>${l.descricao}<div class="mut">Origem: ${l.origem}</div></td>
-       <td class="${l.tipo==='entrada'?'pos':'neg'}">${l.tipo==='entrada'?'+':'−'} ${brl(l.valor)}</td></tr>`).join('');
-    c.innerHTML=`<div class="card"><h3>Entradas e saídas</h3><table>${rows||'<tr><td class="mut">Nenhum lançamento.</td></tr>'}</table></div>`;
-  }
-  if(aba==='prev'){
-    const sec=t=>dados.previsao.filter(p=>p.tipo===t).sort((a,b)=>(a.vencimento||'9999').localeCompare(b.vencimento||'9999'))
-      .map(p=>`<tr><td>${dbr(p.vencimento)}</td><td>${p.descricao}<div class="mut">Origem: ${p.origem}${p.obs?' · '+p.obs:''}</div></td><td><b>${p.valor?brl(p.valor):'a conferir'}</b></td></tr>`).join('');
-    c.innerHTML=`<div class="card"><h3>Contas a receber</h3><table>${sec('receber')}</table></div>
-                 <div class="card"><h3>Contas a pagar</h3><table>${sec('pagar')||'<tr><td class="mut">Nada previsto.</td></tr>'}</table></div>`;
-  }
-  if(aba==='socios'){
-    const rows=dados.socios.map(s=>`<tr><td><b>${s.codigo}</b></td><td>${s.plano}</td><td>${brl(s.mensalidade)}/mês</td><td>${s.status}</td></tr>`).join('');
-    c.innerHTML=`<div class="card"><h3>Plano de sócios</h3><table><tr><th>Código</th><th>Plano</th><th>Mensalidade</th><th>Situação</th></tr>${rows}</table>
-    <p class="mut">Recorrente dos pagantes: ${brl(dados.sociosRecorrente)}/mês · potencial com todos em dia: ${brl(dados.sociosPotencial)}/mês · próximo vencimento: ${dbr(dados.sociosVencimento)}</p></div>`;
-  }
-  if(aba==='patr'){
-    const rows=dados.patrocinadores.map(p=>`<tr><td><b>${p.nome}</b><div class="mut">${p.obs||''}</div></td><td>${p.cota}</td><td>${brl(p.valor)}</td><td>${p.status}</td></tr>`).join('');
-    c.innerHTML=`<div class="card"><h3>Patrocinadores 2027</h3><table><tr><th>Empresa</th><th>Cota</th><th>Valor</th><th>Situação</th></tr>${rows}</table></div>`;
-  }
-  if(aba==='admin' && usuario.role==='admin'){
-    c.innerHTML=`<div class="card"><h3>Novo lançamento</h3>
-      <label>Tipo</label><select id="aTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select>
-      <label>Data</label><input type="date" id="aData" value="${new Date().toISOString().slice(0,10)}">
-      <label>Descrição</label><input id="aDesc" placeholder="Ex.: Mensalidade sócio SF003">
-      <label>Origem</label><input id="aOrigem" placeholder="Ex.: Sócios / Patrocínio / Material">
-      <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90">
-      <p><button id="aAdd">Adicionar</button></p>
-      <p class="mut">As alterações ficam neste aparelho até exportar o arquivo atualizado e publicar no GitHub (Mosqueteiro faz a publicação). Assim, nenhum dado fica aberto no repositório público.</p>
-      <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p>
-    </div>`;
-    $('#aAdd').onclick=()=>{
-      const valor=parseFloat($('#aValor').value.replace('.','').replace(',','.'));
-      if(!$('#aDesc').value||!(valor>0)){alert('Preencha descrição e valor.');return;}
-      dados.lancamentos.push({tipo:$('#aTipo').value,data:$('#aData').value,descricao:$('#aDesc').value,origem:$('#aOrigem').value||'—',valor});
-      dados.atualizadoEm=new Date().toISOString().slice(0,10);
-      localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));
-      alert('Lançamento adicionado. Exporte e envie para publicar para todos.');
-      aba='lanc'; montarAbas(); render();
-    };
-    $('#aExport').onclick=async()=>{
-      const enc=await encryptData(dataKeyRaw,dados);
-      const out=JSON.stringify({...vault,data:enc},null,2);
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([out],{type:'application/json'}));
-      a.download='dados.enc.json'; a.click();
-    };
-  }
+ ensure();const c=$('#conteudo');
+ const E=dados.lancamentos.filter(l=>l.tipo==='entrada'),S=dados.lancamentos.filter(l=>l.tipo==='saida');
+ const totE=soma(E,l=>l.valor),totS=soma(S,l=>l.valor),saldo=totE-totS;
+ if(aba==='resumo'){
+  c.innerHTML=`<div class="grid">
+   <div class="card kpi"><span>Saldo dos registros</span><b class="${valCls(saldo,1)}">${brl(saldo)}</b><span>não é saldo em banco</span></div>
+   <div class="card kpi"><span>Entradas</span><b class="pos">${brl(totE)}</b></div>
+   <div class="card kpi"><span>Saídas</span><b class="neg">${brl(totS)}</b></div>
+   <div class="card kpi"><span>A receber previsto</span><b class="pos">${brl(soma(dados.previsao.filter(p=>p.tipo==='receber'&&p.status!=='pago'),p=>p.valor))}</b></div>
+   <div class="card kpi"><span>A pagar previsto</span><b class="neg">${brl(soma(dados.previsao.filter(p=>p.tipo==='pagar'&&p.status!=='pago'),p=>p.valor))}</b></div>
+   <div class="card kpi"><span>Alertas vencidos</span><b class="neg">${alertas().filter(a=>a.nivel==='vermelho').length}</b></div></div>
+  <div class="card"><h3>Total do dia</h3><input type="date" id="dia" value="${hoje()}" style="max-width:220px"><div id="diaOut" style="margin-top:10px"></div></div>
+  <div class="card"><h3>Por centro de custo</h3>${dados.centros.map(cc=>{const ls=dados.lancamentos.filter(l=>l.centro===cc.nome);if(!ls.length)return'';const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);return `<p><b>${esc(cc.nome)}</b> <span class="tag">${cc.tipo}</span> Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Saldo <b class="${valCls(e-s,1)}">${brl(e-s)}</b></p>`}).join('')||'<p class="mut">Sem lançamentos.</p>'}</div>`;
+  const calc=()=>{const ls=dados.lancamentos.filter(l=>l.data===$('#dia').value);const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
+   $('#diaOut').innerHTML=ls.length?`Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Total <b class="${valCls(e-s,1)}">${brl(e-s)}</b>`:'<span class="mut">Sem lançamentos neste dia.</span>';};
+  $('#dia').onchange=calc;calc();
+ }
+ if(aba==='alertas'){
+  const a=alertas();c.innerHTML=`<div class="card"><h3>Alertas</h3>${a.length?a.map(x=>`<div class="${x.nivel==='vermelho'?'alerta':'aviso'}">${esc(x.texto)}</div>`).join(''):'<p>Nenhum alerta.</p>'}</div>`;
+ }
+ if(aba==='lanc'){
+  let ls=[...dados.lancamentos].sort((a,b)=>b.data.localeCompare(a.data));
+  if(filtroCentro)ls=ls.filter(l=>l.centro===filtroCentro); if(filtroTipo)ls=ls.filter(l=>l.tipo===filtroTipo);
+  const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
+  c.innerHTML=`<div class="card"><h3>Entradas e saídas</h3><div class="row">
+   <div><label>Centro de custo</label><select id="fCentro"><option value="">Todos</option>${centroOpts('',filtroCentro)}</select></div>
+   <div><label>Tipo</label><select id="fTipo"><option value="">Todos</option><option value="entrada" ${filtroTipo==='entrada'?'selected':''}>Entradas</option><option value="saida" ${filtroTipo==='saida'?'selected':''}>Saídas</option></select></div></div>
+   <p>Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Saldo <b class="${valCls(e-s,1)}">${brl(e-s)}</b></p>
+   <table>${ls.map(l=>`<tr><td>${dbr(l.data)}</td><td>${esc(l.descricao)}<div class="mut">${esc(l.centro||'')} · Origem: ${esc(l.origem||'—')}</div></td><td class="${l.tipo==='entrada'?'pos':'neg'}">${l.tipo==='entrada'?'+':'−'} ${brl(l.valor)}</td></tr>`).join('')||'<tr><td class="mut">Nenhum lançamento.</td></tr>'}</table></div>`;
+  $('#fCentro').onchange=x=>{filtroCentro=x.target.value;render();};$('#fTipo').onchange=x=>{filtroTipo=x.target.value;render();};
+ }
+ if(aba==='prev'){
+  const [ano,mes]=calMes.split('-').map(Number),pri=new Date(ano,mes-1,1),ini=(pri.getDay()+6)%7,dias=new Date(ano,mes,0).getDate();
+  let cells=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<ini;i++)cells+='<div class="fora"></div>';
+  for(let d=1;d<=dias;d++){const dt=`${ano}-${String(mes).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+   const ps=dados.previsao.filter(p=>p.vencimento===dt&&p.status!=='pago');
+   const r=soma(ps.filter(p=>p.tipo==='receber'),p=>p.valor),pg=soma(ps.filter(p=>p.tipo==='pagar'),p=>p.valor);
+   cells+=`<div data-dia="${dt}" class="${dt===hoje()?'hoje':''}"><b>${d}</b>${r?`<div class="pos">+ ${brl(r)}</div>`:''}${pg?`<div class="neg">− ${brl(pg)}</div>`:''}</div>`;}
+  const anoAtual=ano;let anual='';
+  for(let m=1;m<=12;m++){const mm=`${anoAtual}-${String(m).padStart(2,'0')}`;const ps=dados.previsao.filter(p=>(p.vencimento||'').startsWith(mm)&&p.status!=='pago');
+   const r=soma(ps.filter(p=>p.tipo==='receber'),p=>p.valor),pg=soma(ps.filter(p=>p.tipo==='pagar'),p=>p.valor);
+   anual+=`<tr><td>${mm.split('-').reverse().join('/')}</td><td class="pos">${brl(r)}</td><td class="neg">${brl(pg)}</td><td class="${valCls(r-pg,1)}">${brl(r-pg)}</td></tr>`;}
+  const lista=(calDia?dados.previsao.filter(p=>p.vencimento===calDia):dados.previsao).slice().sort((a,b)=>(a.vencimento||'9999').localeCompare(b.vencimento||'9999'));
+  c.innerHTML=`<div class="card"><h3>Previsão — calendário</h3><div class="row"><div><label>Mês/ano</label><input type="month" id="calMes" value="${calMes}"></div>
+   <div><button class="ghost" id="calTodos">Ver todos</button></div></div><div class="cal" style="margin-top:12px">${cells}</div>
+   <p class="mut">Clique num dia para ver o movimento. Verde = receber, vermelho = pagar.</p></div>
+   <div class="card"><h3>${calDia?'Movimento de '+dbr(calDia):'Todas as previsões'}</h3><table>${lista.map(p=>`<tr><td>${dbr(p.vencimento)}</td><td>${esc(p.descricao)}<div class="mut">${esc(p.centro||'')} · Origem: ${esc(p.origem||'—')}${p.obs?' · '+esc(p.obs):''} · ${p.status==='pago'?'pago/recebido':'aberto'}</div></td><td class="${p.tipo==='receber'?'pos':'neg'}">${p.valor?brl(p.valor):'a conferir'}</td>${admin()&&p.status!=='pago'?`<td><button class="small" data-baixar="${dados.previsao.indexOf(p)}">Baixar</button></td>`:''}</tr>`).join('')||'<tr><td class="mut">Nada neste dia.</td></tr>'}</table></div>
+   <div class="card"><h3>Calendário anual ${anoAtual} — totais previstos</h3><table><tr><th>Mês</th><th>Receber</th><th>Pagar</th><th>Saldo</th></tr>${anual}</table></div>`;
+  $('#calMes').onchange=x=>{calMes=x.target.value;calDia=null;render();};
+  $('#calTodos').onclick=()=>{calDia=null;render();};
+  document.querySelectorAll('[data-dia]').forEach(x=>x.onclick=()=>{calDia=x.dataset.dia;render();});
+  document.querySelectorAll('[data-baixar]').forEach(b=>b.onclick=()=>{const p=dados.previsao[+b.dataset.baixar];p.status='pago';p.dataBaixa=hoje();
+   if(p.valor)dados.lancamentos.push({tipo:p.tipo==='receber'?'entrada':'saida',data:hoje(),descricao:p.descricao,origem:p.origem,centro:p.centro,valor:p.valor,destino:'prev'});
+   salvar('Baixa registrada.');});
+ }
+ if(aba==='socios'){
+  c.innerHTML=`<div class="card"><h3>Sócios</h3>${dados.socios.map((s,i)=>{const ult=(s.pagamentos||[]).slice(-1)[0];
+   return `<div class="card" style="box-shadow:none;border:1px solid #edf0f7"><b>${esc(s.codigo)} — ${esc(s.nome)}</b> <span class="tag">${esc(s.plano)}</span>
+   <div>Mensalidade <b class="pos">${brl(s.mensalidade)}/mês</b> · vencimento dia ${s.diaVencimento} · adesão ${dbr(s.adesao)} · validade carteirinha ${dbr(s.validade)}</div>
+   <div class="mut">Situação: ${esc(s.status||'')} · último recebimento: ${ult?dbr(ult.data)+' — '+brl(ult.valor)+' ('+ult.competencia+')':'nenhum'} · mensalidades pagas: ${(s.pagamentos||[]).length}</div>
+   <p><button class="ghost small" data-cart="${i}">Gerar / reemitir carteirinha</button>
+   ${admin()?`<button class="small" data-pagar-socio="${i}">Registrar recebimento</button> <button class="ghost small" data-validade="${i}">Alterar validade</button>`:''}</p></div>`}).join('')}
+   <p class="mut">Recorrente pagantes ${brl(dados.sociosRecorrente||0)}/mês · potencial ${brl(dados.sociosPotencial||0)}/mês · próximo vencimento ${dbr(dados.sociosVencimento)}</p></div>
+   ${admin()?`<div class="card"><h3>Novo sócio</h3><div class="row"><div><label>Nome</label><input id="nsNome"></div>
+   <div><label>Plano</label><select id="nsPlano"><option>Fiel</option><option>Ouro</option></select></div>
+   <div><label>Mensalidade</label><input id="nsValor" value="19,90"></div><div><label>Dia vencimento</label><input id="nsDia" value="16"></div></div>
+   <p><button id="nsAdd">Cadastrar sócio</button></p></div>`:''}`;
+  document.querySelectorAll('[data-cart]').forEach(b=>b.onclick=()=>carteirinha(dados.socios[+b.dataset.cart]));
+  document.querySelectorAll('[data-pagar-socio]').forEach(b=>b.onclick=()=>{const s=dados.socios[+b.dataset.pagarSocio];
+   const comp=prompt('Competência AAAA-MM:',hoje().slice(0,7));if(!comp)return;const v=parseFloat((prompt('Valor recebido:',String(s.mensalidade).replace('.',','))||'').replace('.','').replace(',','.'));if(!(v>0))return;
+   s.pagamentos.push({competencia:comp,data:hoje(),valor:v});s.status='Em dia';
+   dados.lancamentos.push({tipo:'entrada',data:hoje(),descricao:`Mensalidade sócio ${s.codigo} ${s.nome} (${comp})`,origem:'Plano de sócios',centro:'Plano de sócios',valor:v,destino:'socios'});
+   salvar('Recebimento do sócio registrado.');});
+  document.querySelectorAll('[data-validade]').forEach(b=>b.onclick=()=>{const s=dados.socios[+b.dataset.validade];const v=prompt('Nova validade AAAA-MM-DD:',s.validade);if(v){s.validade=v;salvar('Validade atualizada.');}});
+  if(admin())$('#nsAdd').onclick=()=>{const plano=$('#nsPlano').value,pre=plano==='Ouro'?'SO':'SF';
+   const n=Math.max(0,...dados.socios.filter(s=>s.codigo.startsWith(pre)).map(s=>parseInt(s.codigo.slice(2))||0))+1;
+   dados.socios.push({codigo:pre+String(n).padStart(3,'0'),nome:$('#nsNome').value,plano,mensalidade:parseFloat($('#nsValor').value.replace(',','.'))||0,diaVencimento:+$('#nsDia').value||16,adesao:hoje(),validade:'2027-12-31',status:'Novo',pagamentos:[]});
+   salvar('Sócio cadastrado.');};
+ }
+ if(aba==='patr'){
+  c.innerHTML=`<div class="card"><h3>Patrocinadores 2027</h3>${dados.patrocinadores.map((p,i)=>{
+   const rec=soma((p.parcelas||[]).filter(x=>x.status==='pago'),x=>x.valor),ab=soma((p.parcelas||[]).filter(x=>x.status!=='pago'),x=>x.valor);
+   return `<div class="card" style="box-shadow:none;border:1px solid #edf0f7"><b>${esc(p.nome)}</b> <span class="tag">${esc(p.cota)}</span>
+   <div>Valor <b class="pos">${brl(p.valor)}</b> · recebido <b class="pos">${brl(rec)}</b> · a receber <b class="pos">${brl(ab)}</b></div>
+   <div class="mut">${esc(p.status||'')} ${p.obs?'· '+esc(p.obs):''} ${p.contato?'· contato: '+esc(p.contato):''}</div>
+   <table>${(p.parcelas||[]).map((x,j)=>`<tr><td>Parcela ${x.numero}/${p.parcelas.length}</td><td>${dbr(x.vencimento)}</td><td class="pos">${brl(x.valor)}</td><td>${x.status==='pago'?'recebido '+dbr(x.dataRecebimento):'aberto'}</td>${admin()&&x.status!=='pago'?`<td><button class="small" data-parcela="${i}:${j}">Registrar recebimento</button></td>`:''}</tr>`).join('')||'<tr><td class="mut">Parcelas ainda não geradas.</td></tr>'}</table>
+   ${admin()?`<div class="row"><div><label>Nº parcelas</label><input id="np${i}" type="number" value="2"></div><div><label>Primeiro vencimento</label><input id="nd${i}" type="date" value="2027-02-05"></div><div><button class="ghost" data-gerar="${i}">Gerar parcelas</button></div></div>`:''}</div>`}).join('')}</div>
+   ${admin()?`<div class="card"><h3>Novo patrocinador</h3><div class="row"><div><label>Empresa</label><input id="npaNome"></div>
+   <div><label>Cota</label><input id="npaCota" placeholder="Bronze"></div><div><label>Valor total</label><input id="npaValor"></div>
+   <div><label>Contato</label><input id="npaContato"></div><div><label>Nº parcelas</label><input id="npaParc" type="number" value="1"></div>
+   <div><label>Primeiro vencimento</label><input id="npaData" type="date" value="2027-02-05"></div></div>
+   <p><button id="npaAdd">Cadastrar e gerar parcelas</button></p></div>`:''}`;
+  const gerar=(p,n,ini)=>{p.parcelas=[];const base=new Date(ini+'T12:00:00');
+   for(let k=0;k<n;k++){const d=new Date(base);d.setMonth(d.getMonth()+k);const venc=d.toISOString().slice(0,10);
+    const valor=Math.round((p.valor/n)*100)/100;p.parcelas.push({numero:k+1,vencimento:venc,valor,status:'aberto'});
+    dados.previsao.push({tipo:'receber',vencimento:venc,descricao:`Patrocínio ${p.nome} — parcela ${k+1}/${n}`,origem:'Patrocinadores 2027',centro:'Patrocínio',valor,status:'aberto'});}};
+  document.querySelectorAll('[data-gerar]').forEach(b=>b.onclick=()=>{const i=+b.dataset.gerar;gerar(dados.patrocinadores[i],+$('#np'+i).value||1,$('#nd'+i).value);salvar('Parcelas geradas e lançadas na previsão.');});
+  document.querySelectorAll('[data-parcela]').forEach(b=>b.onclick=()=>{const[i,j]=b.dataset.parcela.split(':').map(Number);const p=dados.patrocinadores[i],x=p.parcelas[j];
+   x.status='pago';x.dataRecebimento=hoje();dados.lancamentos.push({tipo:'entrada',data:hoje(),descricao:`Patrocínio ${p.nome} parcela ${x.numero}/${p.parcelas.length}`,origem:'Patrocinadores 2027',centro:'Patrocínio',valor:x.valor,destino:'patr'});
+   const pv=dados.previsao.find(q=>q.status!=='pago'&&q.descricao.includes(p.nome)&&q.vencimento===x.vencimento);if(pv)pv.status='pago';
+   salvar('Recebimento patrocinador registrado.');});
+  if(admin())$('#npaAdd').onclick=()=>{const p={nome:$('#npaNome').value,cota:$('#npaCota').value,valor:parseFloat($('#npaValor').value.replace('.','').replace(',','.'))||0,contato:$('#npaContato').value,status:'Confirmado — aguardando pagamento',obs:'',parcelas:[]};
+   dados.patrocinadores.push(p);gerar(p,+$('#npaParc').value||1,$('#npaData').value);salvar('Patrocinador cadastrado com parcelas.');};
+ }
+ if(aba==='centros'){
+  c.innerHTML=`<div class="card"><h3>Centros de custo</h3><table><tr><th>Centro</th><th>Tipo</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr>
+   ${dados.centros.map(cc=>{const ls=dados.lancamentos.filter(l=>l.centro===cc.nome);const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
+    return `<tr><td><b>${esc(cc.nome)}</b></td><td>${cc.tipo}</td><td class="pos">${brl(e)}</td><td class="neg">${brl(s)}</td><td class="${valCls(e-s,1)}">${brl(e-s)}</td></tr>`}).join('')}</table></div>
+   ${admin()?`<div class="card"><h3>Novo centro de custo</h3><div class="row"><div><label>Nome</label><input id="ncNome"></div>
+   <div><label>Tipo</label><select id="ncTipo"><option value="receita">Receita</option><option value="despesa">Despesa</option></select></div></div>
+   <p><button id="ncAdd">Cadastrar centro</button></p></div>`:''}`;
+  if(admin())$('#ncAdd').onclick=()=>{if(!$('#ncNome').value)return;dados.centros.push({nome:$('#ncNome').value,tipo:$('#ncTipo').value,ativo:true});salvar('Centro cadastrado.');};
+ }
+ if(aba==='admin'&&admin()){
+  c.innerHTML=`<div class="card"><h3>Novo lançamento</h3>
+   <label>Destino / aba</label><select id="aDestino">
+    <option value="lanc">Entradas e saídas (dia a dia, jogo, ingressos…)</option>
+    <option value="prev">Previsão (conta a receber / a pagar)</option>
+    <option value="socios">Sócios (mensalidade)</option>
+    <option value="patr">Patrocinadores (parcela)</option></select>
+   <div id="aSocioWrap" class="hide"><label>Sócio</label><select id="aSocio">${dados.socios.map((s,i)=>`<option value="${i}">${s.codigo} — ${esc(s.nome)} (${brl(s.mensalidade)})</option>`).join('')}</select></div>
+   <div id="aPatrWrap" class="hide"><label>Patrocinador</label><select id="aPatr">${dados.patrocinadores.map((p,i)=>`<option value="${i}">${esc(p.nome)} — ${esc(p.cota)}</option>`).join('')}</select></div>
+   <label>Tipo</label><select id="aTipo"><option value="entrada">Entrada / a receber</option><option value="saida">Saída / a pagar</option></select>
+   <label>Centro de custo</label><select id="aCentro">${centroOpts('receita')}</select>
+   <label>Data / vencimento</label><input type="date" id="aData" value="${hoje()}">
+   <label>Descrição</label><input id="aDesc" placeholder="Ex.: Ingressos jogo, Uber, mensalidade…">
+   <label>Origem</label><input id="aOrigem" placeholder="De onde veio / para onde foi">
+   <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90">
+   <p><button id="aAdd">Adicionar no destino escolhido</button></p>
+   <p class="mut">Alterações ficam neste aparelho até exportar e publicar no GitHub (Mosqueteiro publica). Dados seguem criptografados.</p>
+   <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p></div>`;
+  const upd=()=>{const d=$('#aDestino').value;$('#aSocioWrap').classList.toggle('hide',d!=='socios');$('#aPatrWrap').classList.toggle('hide',d!=='patr');
+   if(d==='socios'){$('#aTipo').value='entrada';$('#aCentro').innerHTML=centroOpts('receita','Plano de sócios');}
+   if(d==='patr'){$('#aTipo').value='entrada';$('#aCentro').innerHTML=centroOpts('receita','Patrocínio');}};
+  $('#aDestino').onchange=upd;$('#aTipo').onchange=()=>{$('#aCentro').innerHTML=centroOpts($('#aTipo').value==='entrada'?'receita':'despesa');};
+  $('#aAdd').onclick=()=>{const valor=parseFloat($('#aValor').value.replace('.','').replace(',','.'));const dest=$('#aDestino').value;
+   if(!(valor>0)){alert('Preencha o valor.');return;}
+   const base={data:$('#aData').value,descricao:$('#aDesc').value,origem:$('#aOrigem').value||$('#aCentro').value,centro:$('#aCentro').value,valor,destino:dest};
+   if(dest==='prev'){dados.previsao.push({tipo:$('#aTipo').value==='entrada'?'receber':'pagar',vencimento:base.data,descricao:base.descricao,origem:base.origem,centro:base.centro,valor,status:'aberto'});}
+   else if(dest==='socios'){const s=dados.socios[+$('#aSocio').value];s.pagamentos.push({competencia:base.data.slice(0,7),data:base.data,valor});s.status='Em dia';
+    dados.lancamentos.push({tipo:'entrada',...base,descricao:base.descricao||`Mensalidade sócio ${s.codigo} ${s.nome}`,origem:'Plano de sócios',centro:'Plano de sócios'});}
+   else if(dest==='patr'){const p=dados.patrocinadores[+$('#aPatr').value];
+    dados.lancamentos.push({tipo:'entrada',...base,descricao:base.descricao||`Patrocínio ${p.nome}`,origem:'Patrocinadores 2027',centro:'Patrocínio'});}
+   else{if(!base.descricao){alert('Preencha a descrição.');return;}dados.lancamentos.push({tipo:$('#aTipo').value,...base});}
+   salvar('Lançamento adicionado em '+$('#aDestino').selectedOptions[0].text+'.');};
+  $('#aExport').onclick=async()=>{const enc=await encryptData(dataKeyRaw,dados);
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...vault,data:enc},null,2)],{type:'application/json'}));a.download='dados.enc.json';a.click();};
+ }
+}
+function carteirinha(s){
+ const cv=document.createElement('canvas');cv.width=1011;cv.height=638;const x=cv.getContext('2d');
+ x.fillStyle='#0a1f44';x.fillRect(0,0,1011,638);x.fillStyle='#d71920';x.fillRect(0,560,1011,78);
+ x.fillStyle='#fff';x.font='bold 44px system-ui';x.fillText('CAMPO BOM FUTSAL',50,90);
+ x.font='30px system-ui';x.fillText('Sócio '+s.plano,50,150);
+ x.font='bold 42px system-ui';x.fillText(s.nome,50,280);
+ x.font='32px system-ui';x.fillText('Nº '+s.codigo,50,360);x.fillText('Validade: '+dbr(s.validade),50,430);
+ x.fillText(s.plano==='Ouro'?'ENTRADA GRATUITA — JOGOS EM CASA':'50% DE DESCONTO NOS INGRESSOS',50,500);
+ x.font='bold 28px system-ui';x.fillText('CAMPO BOM FUTSAL|SOCIO|'+s.codigo+'|'+s.plano.toUpperCase(),50,610);
+ const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='carteirinha-'+s.codigo+'.png';a.click();
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
