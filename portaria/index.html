@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1f44">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta name="referrer" content="no-referrer">
+<title>Portaria — Campo Bom Futsal</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="../financeiro/icon.svg" type="image/svg+xml">
+<style>
+:root{--navy:#0a1f44;--red:#d71920;--bg:#f4f6fb;--card:#fff;--txt:#16233f;--mut:#68738c;--ok:#0a7d42}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:linear-gradient(135deg,var(--navy),#12306b 60%,#7d0f16 150%);color:#fff;padding:22px 18px}
+header h1{margin:0;font-size:24px}header p{margin:4px 0 0;opacity:.9}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:18px;margin:0 0 14px;box-shadow:0 2px 10px rgba(10,31,68,.1)}
+label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
+input{width:100%;padding:14px;border:1px solid #ccd4e4;border-radius:12px;font-size:18px}
+button{background:var(--red);color:#fff;border:0;border-radius:12px;padding:14px 20px;font-size:17px;font-weight:700;cursor:pointer}
+button.ghost{background:#e8edf7;color:var(--navy)}button.small{padding:9px 14px;font-size:15px}
+.hide{display:none}.mut{color:var(--mut);font-size:14px}
+.big{font-size:44px;font-weight:900}
+.ok{background:#e7f7ee;border:3px solid var(--ok);color:#065f31;border-radius:16px;padding:20px;text-align:center}
+.no{background:#ffe9ea;border:3px solid var(--red);color:#8f0f16;border-radius:16px;padding:20px;text-align:center}
+.warn{background:#fff4e0;border:3px solid #d97706;color:#7c4a03;border-radius:16px;padding:20px;text-align:center}
+video{width:100%;border-radius:14px;background:#000}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:9px 6px;border-bottom:1px solid #edf0f7;text-align:left}
+.bar{height:18px;border-radius:99px;background:#e8edf7;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#123a7d,#d71920)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:150px}
+</style></head><body>
+<header><h1>💙❤️ Portaria — Campo Bom Futsal</h1><p>Leitor de ingresso e carteirinha do sócio · sem acesso ao financeiro</p></header>
+<main>
+<section id="pinCard" class="card">
+<h2>Acesso da portaria</h2>
+<p class="mut" id="pinTxt">Digite o PIN da portaria neste aparelho.</p>
+<label>PIN (mínimo 4 dígitos)</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password">
+<p><button id="entrar" style="width:100%">Entrar</button></p>
+</section>
+<section id="app" class="hide">
+<div class="card"><h2 id="jogoTitulo">Nenhum jogo carregado</h2>
+<div id="jogoInfo" class="mut">Importe a lista do jogo exportada do financeiro (arquivo portaria-AAAA-MM-DD.json). Ela traz só nomes, códigos e capacidade — nenhum valor.</div>
+<label>Importar lista do jogo</label><input type="file" id="lista" accept=".json">
+<div id="contador" style="margin-top:12px"></div></div>
+<div class="card"><h3>📷 Ler QR Code</h3>
+<video id="cam" class="hide" playsinline muted></video>
+<p class="row"><button id="abrirCam">Abrir câmera</button><button class="ghost" id="fecharCam">Fechar câmera</button></p>
+<p class="mut" id="camMsg">Aceita o QR da carteirinha do sócio e o código do ingresso reservado. Se a câmera não ler, digite o código abaixo.</p>
+<label>Código do ingresso ou do sócio (ex.: CECB-... ou SF001)</label>
+<input id="codigo" placeholder="Digite ou cole o código" autocomplete="off">
+<p><button id="validar" style="width:100%">Validar entrada</button></p>
+<div id="resultado"></div></div>
+<div class="card"><h3>Entradas registradas</h3><div id="entradas"></div>
+<p class="row"><button class="ghost" id="expJson">Exportar check-ins (JSON)</button>
+<button class="ghost" id="expCsv">Exportar check-ins (CSV)</button></p>
+<p class="mut">Depois do jogo, envie o arquivo exportado para o Cassiano importar no financeiro (aba Jogos). Duplicados são bloqueados aqui e lá.</p></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let estado=JSON.parse(localStorage.getItem('cecb-portaria')||'null')||{jogo:null,reservas:[],checkins:[]};
+const salvar=()=>localStorage.setItem('cecb-portaria',JSON.stringify(estado));
+async function hash(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('cecb-portaria:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+if(!localStorage.getItem('cecb-portaria-pin'))$('#pinTxt').textContent='Primeiro uso neste aparelho: crie o PIN da portaria (combine com o Cassiano).';
+$('#entrar').onclick=async()=>{const pin=$('#pin').value.trim();if(pin.length<4){alert('PIN muito curto.');return;}
+ const h=await hash(pin);const salvo=localStorage.getItem('cecb-portaria-pin');
+ if(!salvo){localStorage.setItem('cecb-portaria-pin',h);}
+ else if(salvo!==h){alert('PIN não confere.');return;}
+ $('#pinCard').classList.add('hide');$('#app').classList.remove('hide');render();};
+function render(){
+ if(estado.jogo){$('#jogoTitulo').textContent='⚽ '+estado.jogo.data.split('-').reverse().join('/')+' — Campo Bom × '+estado.jogo.adversario;
+  $('#jogoInfo').textContent=(estado.jogo.local||'')+' · capacidade '+estado.jogo.capacidade+' · reservas '+estado.reservas.length;}
+ const dentro=estado.checkins.reduce((a,c)=>a+(c.qtd||1),0);const cap=estado.jogo?estado.jogo.capacidade:0;
+ $('#contador').innerHTML=cap?`<div class="big">${dentro}<span style="font-size:20px;color:var(--mut)"> / ${cap} dentro</span></div>
+  <div class="bar"><i style="width:${Math.min(100,dentro/cap*100)}%"></i></div>
+  <p class="mut">${Math.max(0,cap-dentro)} vaga(s) restantes</p>`:'';
+ $('#entradas').innerHTML=estado.checkins.length?`<table>${estado.checkins.map(c=>`<tr><td>${esc(c.nome)}</td><td>${esc(c.codigo||c.codigoIngresso)}</td><td>${esc((c.quando||'').slice(11,16))}</td></tr>`).join('')}</table>`:'<p class="mut">Nenhuma entrada ainda.</p>';
+}
+$('#lista').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text());
+ if(!o.jogo||!Array.isArray(o.reservas))throw 0;
+ estado={jogo:o.jogo,reservas:o.reservas,checkins:o.reservas.filter(r=>r.presente).map(r=>({codigo:r.codigo,codigoIngresso:r.codigoIngresso,nome:r.nome,qtd:r.qtd||1,quando:new Date().toISOString()}))};
+ salvar();render();alert('Lista carregada: '+o.reservas.length+' reserva(s).');
+}catch(err){alert('Arquivo inválido. Use o JSON exportado do financeiro.');}};
+function validar(textoBruto){
+ const texto=String(textoBruto||'').trim();const out=$('#resultado');
+ if(!estado.jogo){out.innerHTML='<div class="warn"><b>Carregue a lista do jogo primeiro.</b></div>';return;}
+ let codigoSocio='',codigoIngresso='';
+ const partes=texto.split('|');
+ if(partes[0]==='CAMPO BOM FUTSAL'&&partes[1]==='SOCIO')codigoSocio=partes[2];
+ else if(/^S[FO]\d{3}$/i.test(texto))codigoSocio=texto.toUpperCase();
+ else codigoIngresso=texto.toUpperCase();
+ const r=estado.reservas.find(x=>(codigoIngresso&&String(x.codigoIngresso||'').toUpperCase()===codigoIngresso)||(codigoSocio&&x.codigo===codigoSocio));
+ if(!r){out.innerHTML=`<div class="no"><div class="big">⛔ NÃO LIBERAR</div><p>Código não está na lista deste jogo${codigoSocio?' (sócio '+esc(codigoSocio)+' sem reserva)':''}. Encaminhe ao responsável.</p></div>`;return;}
+ if(estado.checkins.some(c=>c.codigoIngresso===r.codigoIngresso)){out.innerHTML=`<div class="warn"><div class="big">⚠️ JÁ ENTROU</div><p><b>${esc(r.nome)}</b> já fez check-in. Entrada duplicada bloqueada.</p></div>`;return;}
+ const dentro=estado.checkins.reduce((a,c)=>a+(c.qtd||1),0);
+ if(dentro+(r.qtd||1)>estado.jogo.capacidade){out.innerHTML='<div class="no"><div class="big">⛔ LOTAÇÃO MÁXIMA</div><p>Capacidade do ginásio atingida.</p></div>';return;}
+ estado.checkins.push({codigo:r.codigo||'',codigoIngresso:r.codigoIngresso,nome:r.nome,qtd:r.qtd||1,quando:new Date().toISOString()});
+ salvar();render();
+ out.innerHTML=`<div class="ok"><div class="big">✅ LIBERAR</div><p><b>${esc(r.nome)}</b>${r.codigo?' · '+esc(r.codigo):''}${r.plano?' · Sócio '+esc(r.plano):' · Público'} · ${r.qtd||1} lugar(es)</p></div>`;
+ $('#codigo').value='';
+}
+$('#validar').onclick=()=>validar($('#codigo').value);
+$('#codigo').addEventListener('keydown',e=>{if(e.key==='Enter')validar($('#codigo').value);});
+let stream=null,loop=null;
+$('#abrirCam').onclick=async()=>{
+ if(!('BarcodeDetector' in window)){$('#camMsg').textContent='Este aparelho/navegador não lê QR pela câmera aqui. Use o código digitado ou o leitor do celular e cole o código.';return;}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  const v=$('#cam');v.srcObject=stream;v.classList.remove('hide');await v.play();
+  const det=new BarcodeDetector({formats:['qr_code']});
+  loop=setInterval(async()=>{try{const codes=await det.detect(v);if(codes.length){validar(codes[0].rawValue);}}catch(e){}},700);
+ }catch(e){$('#camMsg').textContent='Câmera não autorizada. Libere a permissão ou digite o código.';}};
+$('#fecharCam').onclick=()=>{clearInterval(loop);if(stream)stream.getTracks().forEach(t=>t.stop());$('#cam').classList.add('hide');};
+function baixar(nome,conteudo,tipo){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo}));a.download=nome;a.click();}
+$('#expJson').onclick=()=>baixar('checkins-'+(estado.jogo?estado.jogo.data:'jogo')+'.json',JSON.stringify({jogo:estado.jogo,checkins:estado.checkins},null,2),'application/json');
+$('#expCsv').onclick=()=>baixar('checkins.csv','codigoIngresso;codigo;nome;qtd;quando\n'+estado.checkins.map(c=>[c.codigoIngresso,c.codigo,c.nome,c.qtd,c.quando].join(';')).join('\n'),'text/csv;charset=utf-8');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
