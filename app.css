@@ -94,11 +94,11 @@ body.dark .histItem{border-color:#24335e}
 
 /* Logo do clube no lugar do nome */
 .logoWrap{display:flex;align-items:center;gap:14px}
-.logoClube{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:18px;padding:4px;box-shadow:0 6px 18px rgba(0,0,0,.25);flex:0 0 auto}
-.logoLogin{width:118px;height:118px;object-fit:contain;background:#fff;border-radius:24px;padding:6px;display:block;margin:0 auto 10px;box-shadow:0 8px 22px rgba(10,31,68,.16)}
+.logoClube{width:84px;height:78px;object-fit:contain;background:transparent;border-radius:0;padding:0;box-shadow:none;flex:0 0 auto}
+.logoLogin{width:168px;height:156px;object-fit:contain;background:transparent;border-radius:0;padding:0;display:block;margin:0 auto 10px;box-shadow:none}
 .navLogo{display:none}
 @media(min-width:820px){body.logado .navLogo{display:block;text-align:center;margin:0 0 14px}body.logado .navLogo img{width:118px;height:118px;object-fit:contain;background:#fff;border-radius:24px;padding:6px;box-shadow:0 8px 22px rgba(0,0,0,.3)}body.logado nav{padding-top:18px}body.logado nav::before{display:none}}
-@media(max-width:819px){.logoClube{width:56px;height:56px;border-radius:14px}.logoLogin{width:96px;height:96px}}
+@media(max-width:819px){.logoClube{width:64px;height:60px}.logoLogin{width:140px;height:130px}}
 :focus-visible{outline:3px solid #f5b301;outline-offset:2px}
 button:disabled{opacity:.55;cursor:wait}
 dialog::backdrop{background:rgba(6,18,44,.55)}
