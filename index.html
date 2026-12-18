@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a1f44">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <title>Financeiro Campo Bom Futsal — Diretoria</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -76,11 +76,12 @@ nav button{transition:all .15s}
 <main>
 <section id="login" class="card">
 <h2>Acesso</h2>
-<p class="mut">Entre com seu nome e a senha recebida. Os dados financeiros ficam criptografados; só abrem com a senha de cada pessoa.</p>
-<label>Nome</label><input id="nome" autocomplete="username" placeholder="Ex.: Croaci">
+<p class="mut">Entre com seu e-mail e senha do Supabase. Permissões e dados são validados no servidor (RLS) — consulta só lê o que foi liberado.</p>
+<label>E-mail</label><input id="email" type="email" autocomplete="username" placeholder="seu@email.com">
 <label>Senha</label><input id="senha" type="password" autocomplete="current-password">
 <p id="loginErr" class="err"></p>
 <button id="entrar" style="width:100%">Entrar</button>
+<p><button class="ghost small" id="recuperar" style="width:100%">Esqueci a senha / primeiro acesso por convite</button></p>
 <p class="mut">Atalho no celular: Android/Chrome → menu ⋮ → “Adicionar à tela inicial”. iPhone/Safari → Compartilhar → “Adicionar à Tela de Início”.</p>
 </section>
 
@@ -100,70 +101,192 @@ const $=s=>document.querySelector(s);
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 const brl=v=>(v<0?'-':'')+'R$ '+Math.abs(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dbr=d=>d?d.split('-').reverse().join('/'):'—';
-let vault=null, dados=null, usuario=null, dataKeyRaw=null, aba='resumo';
-const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
-const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 
-async function deriveKey(senha,salt){
-  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+let dados=null, usuario=null, aba='resumo', sbSession=null, sbProfiles=[], sbSnapshot={};
+const SB_URL='https://ahvmbwxqckbhzclwjavg.supabase.co';
+const SB_KEY='sb_publishable_cv5226mn-CWTcOzi8ionSQ_ITruS0CR';
+const TELA_SB={lanc:'lancamento',prev:'previsao',centros:'centros',socios:'socios',patr:'patrocinadores',jogos:'jogos',ferr:'ferramentas',relat:'lancamento',resumo:'lancamento',alertas:'previsao'};
+const SB_TELA=Object.fromEntries(Object.entries(TELA_SB).map(([k,v])=>[v,k]));
+async function sbFetch(path,opts={}){
+  const headers={apikey:SB_KEY,'Content-Type':'application/json',...(opts.headers||{})};
+  if(sbSession&&sbSession.access_token&&!opts.noAuth)headers.Authorization='Bearer '+sbSession.access_token;
+  const r=await fetch(SB_URL+path,{...opts,headers});
+  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch(e){body=txt}
+  if(!r.ok)throw new Error((body&&(body.message||body.error_description||body.msg))||('HTTP '+r.status));
+  return body;
 }
-async function tryUnwrap(entry,senha){
-  const k=await deriveKey(senha,ub64(entry.salt));
-  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(entry.iv)},k,ub64(entry.wrapped));
-  return new Uint8Array(raw);
+const sbGet=t=>sbFetch('/rest/v1/'+t+'?select=*').catch(()=>[]);
+function guardarSessao(){try{sessionStorage.setItem('cecb-sb-session',JSON.stringify(sbSession))}catch(e){}}
+async function sbRefresh(){
+  if(!sbSession||!sbSession.refresh_token)return false;
+  try{sbSession=await sbFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',noAuth:true,body:JSON.stringify({refresh_token:sbSession.refresh_token})});guardarSessao();return true}catch(e){return false}
 }
-async function decryptData(raw){
-  const k=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
-  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(vault.data.iv)},k,ub64(vault.data.ciphertext));
-  return JSON.parse(new TextDecoder().decode(pt));
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16)});
+const num=v=>v===null||v===undefined?null:+v;
+async function carregarDados(){
+  const papel=usuario.papel, adm=papel==='presidente'||papel==='admin';
+  const [centros,entries,forecasts,games,inventory,tasks,documents]=await Promise.all(
+    ['cost_centers','entries','forecasts','games','inventory','tasks','documents'].map(sbGet));
+  const centroNome=id=>(centros.find(c=>c.id===id)||{}).name||'';
+  let socios=[],patrocinadores=[],reservas=[],auditoria=[];
+  if(adm){
+    const [members,payments,sponsors,installments,res,audit]=await Promise.all(
+      ['members','member_payments','sponsors','sponsor_installments','reservations','audit_log'].map(sbGet));
+    socios=members.map(m=>({id:m.id,codigo:m.code,nome:m.full_name,plano:m.plan,mensalidade:num(m.monthly_amount),
+      diaVencimento:m.due_day||16,adesao:m.joined_on||'',validade:m.valid_until||'2027-12-31',cpfMascarado:m.cpf_masked||'',
+      foto:m.photo_path||'',whatsapp:m.whatsapp||'',status:m.status||'ativo',
+      pagamentos:payments.filter(x=>x.member_id===m.id).map(x=>({id:x.id,competencia:x.competence,data:x.paid_on,valor:num(x.amount)}))}));
+    patrocinadores=sponsors.map(x=>({id:x.id,nome:x.company,cota:x.quota||'',valor:num(x.total_amount)||0,contato:x.contact||'',
+      status:x.status||'',obs:x.notes||'',parcelas:installments.filter(i=>i.sponsor_id===x.id).sort((a,b)=>(a.n||0)-(b.n||0))
+      .map(i=>({id:i.id,numero:i.n,vencimento:i.due_date,valor:num(i.amount),status:i.paid_on?'pago':'aberto',pagoEm:i.paid_on||''}))}));
+    reservas=res; auditoria=(audit||[]).slice(-300).reverse().map(a=>({quando:a.at,quem:a.user_id||'',aba:'',acao:a.action+' '+a.table_name}));
+  }else{
+    const [mp,sp]=await Promise.all([sbGet('members_public'),sbGet('sponsors_public')]);
+    socios=mp.map(m=>({codigo:m.code,nome:m.code,plano:m.plan,mensalidade:num(m.monthly_amount),diaVencimento:16,
+      adesao:'',validade:m.valid_until||'',status:m.status||'ativo',pagamentos:[]}));
+    patrocinadores=sp.map(x=>({nome:x.company,cota:x.quota||'',valor:num(x.total_amount)||0,contato:'',status:x.status||'',obs:'',parcelas:[]}));
+  }
+  dados={atualizadoEm:hoje(),metaCaptacao:186000,metaAno:2027,permissoes:{},bloqueados:[],orcamentos:{},
+    centros:centros.map(c=>({id:c.id,nome:c.name,tipo:c.kind,ativo:c.active!==false})),
+    lancamentos:entries.map(e=>({id:e.id,tipo:e.kind,data:e.entry_date,centro:centroNome(e.cost_center_id),
+      descricao:e.description,origem:e.origin||'',valor:num(e.amount),destino:'lanc'})),
+    previsao:forecasts.map(f=>({id:f.id,tipo:f.kind,vencimento:f.due_date||'',centro:centroNome(f.cost_center_id),
+      descricao:f.description,origem:f.origin||'',valor:num(f.amount),status:f.status==='baixado'?'pago':f.status})),
+    socios,patrocinadores,
+    jogos:games.map(g=>({id:g.id,data:(g.game_date||'').slice(0,10),adversario:g.opponent||'',local:g.venue||'',
+      capacidade:g.capacity,preco:num(g.ticket_price)||0,status:g.status||'aberto',
+      reservas:reservas.filter(r=>r.game_id===g.id).map(r=>{let extra={};try{extra=JSON.parse(r.guest_name||'{}')}catch(e){extra={nome:r.guest_name||''}}
+        const soc=socios.find(x=>x.id===r.member_id);
+        return{id:r.id,tipo:extra.tipo||(soc?'socio':'publico'),codigo:extra.codigo||(soc?soc.codigo:''),nome:extra.nome||(soc?soc.nome:''),
+        plano:extra.plano||(soc?soc.plano:''),qtd:extra.qtd||1,valor:num(r.price_due)||0,codigoIngresso:extra.codigoIngresso||'',
+        presente:!!r.checked_in_at,status:extra.status||'reservado',noShowCobrado:!!r.no_show_charged}})})),
+    estoque:inventory.map(i=>({id:i.id,nome:i.item,qtd:i.qty,preco:num(i.price)||0})),
+    tarefas:tasks.map(t=>({id:t.id,texto:t.title,prazo:t.due_date||'',responsavel:t.owner||'',feita:!!t.done})),
+    documentos:documents.map(d=>({id:d.id,nome:d.title,url:d.url,obs:''})),
+    auditoria,
+    pendencias:['Secullum: definir forma de pagamento (2x ou à vista), receber logo e dados para contrato.',
+      'Federação Gaúcha: conferir valores oficiais antes de lançar qualquer valor a pagar.',
+      'Venda de material: só entra no financeiro após pagamento confirmado.']};
+  // permissões próprias (presidente: todas)
+  const perms=await sbGet('user_permissions');
+  if(papel==='presidente'){
+    sbProfiles=await sbGet('profiles');
+    dados.bloqueados=sbProfiles.filter(x=>!x.active).map(x=>x.display_name);
+    sbProfiles.forEach(pr=>{dados.permissoes[pr.display_name]=perms.filter(x=>x.user_id===pr.user_id&&x.can_view)
+      .map(x=>SB_TELA[x.screen]).filter(Boolean);});
+  }else{
+    const minhas=perms.filter(x=>x.user_id===usuario.id&&x.can_view).map(x=>SB_TELA[x.screen]).filter(Boolean);
+    if(minhas.length)dados.permissoes[usuario.name]=[...new Set(['resumo',...minhas])];
+  }
+  ensure(); sbSnapshot=JSON.parse(JSON.stringify(linhasServidor()));
 }
-async function encryptData(raw,obj){
-  const k=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt']);
-  const iv=crypto.getRandomValues(new Uint8Array(12));
-  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));
-  return {iv:b64(iv),ciphertext:b64(ct)};
+function linhasServidor(){
+  const centroId=nome=>(dados.centros.find(c=>c.nome===nome)||{}).id||null;
+  const socioId=cod=>(dados.socios.find(x=>x.codigo===cod)||{}).id||null;
+  dados.centros.forEach(c=>c.id??=uuid());dados.lancamentos.forEach(l=>l.id??=uuid());
+  dados.previsao.forEach(f=>f.id??=uuid());dados.socios.forEach(x=>{x.id??=uuid();(x.pagamentos||[]).forEach(p=>p.id??=uuid())});
+  dados.patrocinadores.forEach(x=>{x.id??=uuid();(x.parcelas||[]).forEach(p=>p.id??=uuid())});
+  dados.jogos.forEach(j=>{j.id??=uuid();(j.reservas||[]).forEach(r=>r.id??=uuid())});
+  dados.estoque.forEach(x=>x.id??=uuid());dados.tarefas.forEach(x=>x.id??=uuid());dados.documentos.forEach(x=>x.id??=uuid());
+  return{
+   cost_centers:dados.centros.map(c=>({id:c.id,name:c.nome,kind:c.tipo,active:c.ativo!==false})),
+   entries:dados.lancamentos.map(l=>({id:l.id,entry_date:l.data,kind:l.tipo,cost_center_id:centroId(l.centro),
+     description:l.descricao||'',origin:l.origem||'',amount:l.valor,created_by:usuario.id})),
+   forecasts:dados.previsao.map(f=>({id:f.id,due_date:f.vencimento||null,kind:f.tipo,cost_center_id:centroId(f.centro),
+     description:f.descricao||'',origin:f.origem||'',amount:f.valor===undefined?null:f.valor,
+     status:f.status==='pago'?'baixado':(f.status||'aberto'),created_by:usuario.id})),
+   members:dados.socios.map(x=>({id:x.id,code:x.codigo,full_name:x.nome,plan:x.plano,monthly_amount:x.mensalidade,
+     due_day:x.diaVencimento||16,joined_on:x.adesao||null,valid_until:x.validade||null,cpf_masked:x.cpfMascarado||null,
+     photo_path:x.foto&&x.foto.length<400000?x.foto:null,whatsapp:x.whatsapp||null,status:x.status||'ativo'})),
+   member_payments:dados.socios.flatMap(x=>(x.pagamentos||[]).map(p=>({id:p.id,member_id:x.id,competence:p.competencia,paid_on:p.data||null,amount:p.valor}))),
+   sponsors:dados.patrocinadores.map(x=>({id:x.id,company:x.nome,quota:x.cota||null,total_amount:x.valor,contact:x.contato||null,status:x.status||null,notes:x.obs||null})),
+   sponsor_installments:dados.patrocinadores.flatMap(x=>(x.parcelas||[]).map(p=>({id:p.id,sponsor_id:x.id,n:p.numero,due_date:p.vencimento||null,amount:p.valor,paid_on:p.status==='pago'?(p.pagoEm||hoje()):null}))),
+   games:dados.jogos.map(j=>({id:j.id,game_date:j.data?j.data+'T12:00:00-03:00':null,opponent:j.adversario||null,venue:j.local||null,capacity:j.capacidade||1,ticket_price:j.preco||0,status:j.status||'aberto'})),
+   reservations:dados.jogos.flatMap(j=>(j.reservas||[]).filter(r=>r.status!=='cancelada').map(r=>({id:r.id,game_id:j.id,
+     member_id:r.tipo==='socio'?socioId(r.codigo):null,
+     guest_name:JSON.stringify({nome:r.nome,tipo:r.tipo,codigo:r.codigo,plano:r.plano,qtd:r.qtd||1,codigoIngresso:r.codigoIngresso||'',status:r.status||'reservado'}),
+     price_due:r.valor||0,checked_in_at:r.presente?new Date().toISOString():null,no_show_charged:!!r.noShowCobrado}))),
+   inventory:dados.estoque.map(x=>({id:x.id,item:x.nome,size:null,qty:x.qtd||0,price:x.preco||0})),
+   tasks:dados.tarefas.map(x=>({id:x.id,title:x.texto,owner:x.responsavel||null,due_date:x.prazo||null,done:!!x.feita})),
+   documents:dados.documentos.map(x=>({id:x.id,title:x.nome,url:x.url}))};
 }
-
+async function sincronizar(){
+  if(!admin())return;
+  const atual=linhasServidor();
+  const ordem=['cost_centers','members','sponsors','games','entries','forecasts','member_payments','sponsor_installments','reservations','inventory','tasks','documents'];
+  for(const t of ordem){
+    const antes=new Map((sbSnapshot[t]||[]).map(r=>[r.id,JSON.stringify(r)]));
+    const mudadas=atual[t].filter(r=>antes.get(r.id)!==JSON.stringify(r));
+    if(mudadas.length)await sbFetch('/rest/v1/'+t+'?on_conflict=id',{method:'POST',
+      headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(mudadas)});
+  }
+  for(const t of [...ordem].reverse()){
+    const ids=new Set(atual[t].map(r=>r.id));
+    const removidas=(sbSnapshot[t]||[]).filter(r=>!ids.has(r.id));
+    for(const r of removidas)await sbFetch('/rest/v1/'+t+'?id=eq.'+r.id,{method:'DELETE',headers:{Prefer:'return=minimal'}});
+  }
+  sbSnapshot=JSON.parse(JSON.stringify(atual));
+}
+async function entrarComSessao(){
+  const me=await sbFetch('/auth/v1/user');
+  const profs=await sbFetch('/rest/v1/profiles?select=*&user_id=eq.'+me.id);
+  if(!profs.length)throw new Error('sem-perfil');
+  const pr=profs[0];
+  if(!pr.active)throw new Error('bloqueado');
+  usuario={id:me.id,email:me.email,name:pr.display_name,papel:pr.role,
+    role:(pr.role==='presidente'||pr.role==='admin')?'admin':'consulta'};
+  await carregarDados();
+  $('#login').classList.add('hide');$('#app').classList.remove('hide');document.body.classList.add('logado');
+  $('#quem').textContent=usuario.name;
+  $('#nivel').textContent=pr.role==='presidente'?'Presidente — acesso total':pr.role==='admin'?'Acesso total':'Somente consulta';
+  $('#atualizado').textContent='Conectado ao Supabase · dados do servidor';
+  montarAbas();render();iniciarTimeoutSessao();
+}
 $('#entrar').onclick=async()=>{
   $('#loginErr').textContent='Verificando…';
   try{
-    if(!vault) vault=await (await fetch('dados.enc.json',{cache:'no-store'})).json();
-    const nome=norm($('#nome').value), senha=$('#senha').value;
-    const entry=vault.users.find(u=>norm(u.name)===nome);
-    if(!entry) throw 0;
-    // senha pessoal trocada neste aparelho tem prioridade
-    let raw=null;
-    const local=localStorage.getItem('cecb-wrap-'+nome);
-    if(local){ try{ raw=await tryUnwrap(JSON.parse(local),senha); }catch(e){} }
-    if(!raw) raw=await tryUnwrap(entry,senha);
-    dataKeyRaw=raw; usuario=entry; dados=await decryptData(raw);
-    if((dados.bloqueados||[]).map(norm).includes(norm(entry.name))&&norm(entry.name)!=='cassiano')throw new Error('bloqueado');
-    $('#login').classList.add('hide'); $('#app').classList.remove('hide');document.body.classList.add('logado');
-    $('#quem').textContent=entry.name;
-    $('#nivel').textContent=entry.role==='admin'?'Acesso total':'Somente consulta';
-    $('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);
-    montarAbas(); render();iniciarTimeoutSessao();
-    if(entry.mustChange && !local) setTimeout(()=>trocarSenha(true),300);
-  }catch(e){ $('#loginErr').textContent=e&&e.message==='bloqueado'?'Acesso bloqueado pelo presidente. Fale com o Cassiano.':'Nome ou senha não conferem.'; }
+    sbSession=await sbFetch('/auth/v1/token?grant_type=password',{method:'POST',noAuth:true,
+      body:JSON.stringify({email:$('#email').value.trim(),password:$('#senha').value})});
+    guardarSessao();await entrarComSessao();
+  }catch(e){
+    $('#loginErr').textContent=e.message==='sem-perfil'?'Login válido, mas seu acesso ainda não foi liberado pelo presidente (perfil pendente).':
+      e.message==='bloqueado'?'Acesso bloqueado pelo presidente. Fale com o Cassiano.':'E-mail ou senha não conferem.';
+  }
 };
-$('#sair').onclick=()=>location.reload();
+$('#recuperar').onclick=async()=>{
+  const email=$('#email').value.trim();
+  if(!email){$('#loginErr').textContent='Informe seu e-mail acima para receber o link.';return;}
+  try{await sbFetch('/auth/v1/recover',{method:'POST',noAuth:true,body:JSON.stringify({email})});
+    $('#loginErr').textContent='Se o e-mail estiver cadastrado, o link de recuperação foi enviado.';}
+  catch(e){$('#loginErr').textContent='Não foi possível enviar agora. Tente de novo em instantes.';}
+};
+$('#sair').onclick=async()=>{try{await sbFetch('/auth/v1/logout',{method:'POST'})}catch(e){}
+  sessionStorage.removeItem('cecb-sb-session');location.reload();};
 const aplicarTema=()=>{const escuro=localStorage.getItem('cecb-tema')==='escuro';document.body.classList.toggle('dark',escuro);$('#tema').textContent=escuro?'☀️':'🌙';};
 $('#tema').onclick=()=>{localStorage.setItem('cecb-tema',document.body.classList.contains('dark')?'claro':'escuro');aplicarTema();};
 aplicarTema();
 $('#sino').onclick=()=>{aba='alertas';montarAbas();render();window.scrollTo({top:0,behavior:'smooth'});};
-
-async function trocarSenha(primeiro){
-  const nova=prompt((primeiro?'Primeiro acesso: crie sua senha pessoal (mínimo 8 caracteres).\n':'')+'Nova senha:');
-  if(!nova) return;
-  if(nova.length<8){ alert('Senha muito curta (mínimo 8).'); return; }
-  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
-  const k=await deriveKey(nova,salt);
-  const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,dataKeyRaw);
-  localStorage.setItem('cecb-wrap-'+norm(usuario.name),JSON.stringify({salt:b64(salt),iv:b64(iv),wrapped:b64(wrapped)}));
-  alert('Senha pessoal salva neste aparelho. Nos outros aparelhos, use a senha inicial na primeira vez e troque também.');
+async function trocarSenha(){
+  const nova=prompt('Nova senha (mínimo 8 caracteres):');
+  if(!nova)return;
+  if(nova.length<8){alert('Senha muito curta (mínimo 8).');return;}
+  try{await sbFetch('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:nova})});
+    alert('Senha alterada no servidor. Vale em todos os aparelhos.');}
+  catch(e){alert('Não foi possível trocar a senha: '+e.message);}
 }
-$('#trocarSenha').onclick=()=>trocarSenha(false);
+$('#trocarSenha').onclick=()=>trocarSenha();
+// restaura sessão / trata link de convite-recuperação (#access_token=...)
+(async()=>{
+  try{
+    const h=new URLSearchParams(location.hash.slice(1));
+    if(h.get('access_token')){sbSession={access_token:h.get('access_token'),refresh_token:h.get('refresh_token')};
+      guardarSessao();history.replaceState(null,'',location.pathname);
+      await entrarComSessao();setTimeout(()=>trocarSenha(),400);return;}
+    const salvo=sessionStorage.getItem('cecb-sb-session');
+    if(salvo){sbSession=JSON.parse(salvo);
+      try{await entrarComSessao();return;}catch(e){if(await sbRefresh())await entrarComSessao();}}
+  }catch(e){/* fica na tela de login */}
+})();
 
 const ABAS=[['resumo','📊 Resumo'],['alertas','🔔 Alertas'],['lanc','🧾 Lançamento'],['prev','📅 Previsão'],['jogos','⚽ Jogos / Check-in'],['socios','👥 Sócios'],['patr','🤝 Patrocinadores'],['centros','🎯 Centros de custo'],['relat','📈 Relatórios'],['ferr','🧰 Ferramentas']];
 let filtroCota='';let calMes=new Date().toISOString().slice(0,7), calDia=null, filtroCentro='', filtroTipo='';
@@ -179,11 +302,7 @@ function ensure(){
   ['Plano de sócios','receita'],['Patrocínio','receita'],['Rifa','receita'],['Ingressos','receita'],['Doação','receita'],['Venda de material','receita'],['Outras receitas','receita'],
   ['Taxas','despesa'],['Almoço','despesa'],['Janta','despesa'],['Lanche','despesa'],['Uber','despesa'],['Transporte','despesa'],['Despesas de jogo','despesa'],['Federação','despesa'],['Uniformes/material','despesa'],['Outras despesas','despesa']
  ].map(([nome,tipo])=>({nome,tipo,ativo:true}));
- const det={SO001:{nome:'Cassiano Ricardo França',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[]},
- SF001:{nome:'Igor Macedo Schmeier',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[{competencia:'2026-12',data:'2026-12-16',valor:20}]},
- SO002:{nome:'Jeferson Medeiros',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[{competencia:'2026-12',data:'2026-12-16',valor:39.9}]},
- SF002:{nome:'Jeferson Luis Quebing',adesao:'2026-12-16',validade:'2027-12-31',pagamentos:[{competencia:'2026-12',data:'2026-12-16',valor:19.9}]}};
- dados.socios.forEach(x=>Object.assign(x,det[x.codigo]||{},{nome:x.nome||(det[x.codigo]||{}).nome||x.codigo,diaVencimento:x.diaVencimento||16,pagamentos:x.pagamentos||(det[x.codigo]||{}).pagamentos||[],validade:x.validade||'2027-12-31',adesao:x.adesao||'2026-12-16'}));
+ dados.socios.forEach(x=>{x.nome=x.nome||x.codigo;x.diaVencimento=x.diaVencimento||16;x.pagamentos=x.pagamentos||[];x.validade=x.validade||'2027-12-31';x.adesao=x.adesao||'';});
  dados.patrocinadores.forEach(x=>{x.parcelas??=[];x.contato??='';x.inicio??='2027-02-01';});
  dados.lancamentos.forEach(l=>{l.centro??=(l.origem&&l.origem.includes('sócio')?'Plano de sócios':l.origem||'Outras receitas');l.destino??='lanc';});
  dados.previsao.forEach(p=>{p.centro??=(p.origem&&p.origem.includes('sócio')?'Plano de sócios':p.origem&&p.origem.includes('Patrocin')?'Patrocínio':p.origem||'Outras despesas');p.status??='aberto';});
@@ -191,7 +310,7 @@ function ensure(){
 function montarAbas(){
  ensure();
  const n=alertas().filter(a=>a.nivel==='vermelho').length;
- const presidente=norm(usuario.name)==='cassiano';
+ const presidente=usuario.papel==='presidente';
  let abas=ABAS.filter(([id])=>{const perm=dados.permissoes[usuario.name];return presidente||!perm||perm.includes(id);});
  if(presidente)abas=[...abas,['gestao','👑 Gerenciamento']];
  const sino=$('#sino');if(sino){sino.classList.toggle('hide',!admin());$('#sinoN').textContent=n||'';$('#sinoN').style.display=n?'':'none';}
@@ -199,7 +318,12 @@ function montarAbas(){
  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
 }
 function auditar(acao){try{dados.auditoria??=[];dados.auditoria.unshift({quando:new Date().toISOString(),quem:usuario?usuario.name:'?',aba,acao});dados.auditoria=dados.auditoria.slice(0,300);}catch(e){}}
-function salvar(msg){auditar(msg||'alteração');dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte na tela Lançamento e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
+function salvar(msg){auditar(msg||'alteração');dados.atualizadoEm=hoje();
+ $('#atualizado').textContent='Salvando no servidor…';montarAbas();render();
+ sincronizar().then(()=>{$('#atualizado').textContent='Conectado ao Supabase · salvo no servidor';
+   if(msg)alert(msg+' Salvo no servidor para todos.');montarAbas();render();})
+ .catch(e=>{$('#atualizado').textContent='⚠️ Não salvou no servidor';
+   alert('Não foi possível salvar no servidor: '+e.message+' — Verifique a conexão e tente de novo; nada foi publicado para os demais.');});}
 function alertas(){
  ensure();const h=hoje(),out=[];
  dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento<h).forEach(p=>out.push({nivel:'vermelho',destino:'prev',texto:`${p.tipo==='receber'?'Recebimento vencido':'Conta vencida'}: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
@@ -487,8 +611,8 @@ function render(){
    <label>Origem</label><input id="aOrigem" placeholder="De onde veio / para onde foi">
    <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90"><label>Comprovante (foto, opcional)</label><input type="file" id="aComp" accept="image/*">
    <p><button id="aAdd">Adicionar no destino escolhido</button></p>
-   <p class="mut">Alterações ficam neste aparelho até exportar e publicar no GitHub (Mosqueteiro publica). Dados seguem criptografados.</p>
-   <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p></div>`);
+   <p class="mut">Alterações de presidente/admin salvam direto no servidor (Supabase), com permissão validada por RLS.</p>
+   <p><button class="ghost" id="aExport">Exportar backup (JSON)</button></p></div>`);
   const upd=()=>{const d=$('#aDestino').value;$('#aSocioWrap').classList.toggle('hide',d!=='socios');$('#aPatrWrap').classList.toggle('hide',d!=='patr');
    if(d==='socios'){$('#aTipo').value='entrada';$('#aCentro').innerHTML=centroOpts('receita','Plano de sócios');}
    if(d==='patr'){$('#aTipo').value='entrada';$('#aCentro').innerHTML=centroOpts('receita','Patrocínio');}};
@@ -503,8 +627,7 @@ function render(){
     dados.lancamentos.push({tipo:'entrada',...base,descricao:base.descricao||`Patrocínio ${p.nome}`,origem:'Patrocinadores 2027',centro:'Patrocínio'});}
    else{if(!base.descricao){alert('Preencha a descrição.');return;}const novo={tipo:$('#aTipo').value,...base};dados.lancamentos.push(novo);const cf=$('#aComp').files[0];if(cf){if(cf.size>900000){alert('Comprovante maior que 900KB — lançamento salvo sem anexo.');}else{const rd=new FileReader();rd.onload=()=>{novo.comprovante=rd.result;salvar('Comprovante anexado.');};rd.readAsDataURL(cf);}}}
    salvar('Lançamento adicionado em '+$('#aDestino').selectedOptions[0].text+'.');};
-  $('#aExport').onclick=async()=>{const enc=await encryptData(dataKeyRaw,dados);
-   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...vault,data:enc},null,2)],{type:'application/json'}));a.download='dados.enc.json';a.click();};
+  $('#aExport').onclick=()=>baixar('financeiro-backup-'+hoje()+'.json',JSON.stringify(dados,null,2),'application/json');
  }
  if(aba==='jogos'){
   const jogos=[...(dados.jogos||[])].sort((a,b)=>a.data.localeCompare(b.data));
@@ -637,7 +760,7 @@ function render(){
     ${admin()?`<button class="ghost small" data-wa-socio="${i}">Cadastrar WhatsApp</button>`:''}</p>`}).join('')}</div>
   ${admin()?`<div class="card"><h3>🛡️ Auditoria (quem fez o quê)</h3>
    <table>${(dados.auditoria||[]).slice(0,30).map(a=>`<tr><td>${esc((a.quando||'').slice(0,16).replace('T',' '))}</td><td>${esc(a.quem)}</td><td>${esc(a.aba||'')}</td><td>${esc(a.acao||'')}</td></tr>`).join('')||'<tr><td class="mut">Sem registros ainda.</td></tr>'}</table>
-   <p class="mut">Backup: use “Exportar dados atualizados (criptografado)” na tela Lançamento e guarde o arquivo. Sessão encerra sozinha após 15 min sem uso.</p></div>`:''}`;
+   <p class="mut">Backup: use “Exportar backup (JSON)” na tela Lançamento e guarde o arquivo. Sessão encerra sozinha após 15 min sem uso.</p></div>`:''}`;
   document.querySelectorAll('[data-est]').forEach(b=>b.onclick=()=>{const[i,d]=b.dataset.est.split(':').map(Number);dados.estoque[i].qtd=Math.max(0,(dados.estoque[i].qtd||0)+d);salvar('Estoque atualizado.');});
   document.querySelectorAll('[data-tarefa]').forEach(ch=>ch.onchange=()=>{dados.tarefas[+ch.dataset.tarefa].feita=ch.checked;salvar('Tarefa atualizada.');});
   document.querySelectorAll('[data-wa-socio]').forEach(b=>b.onclick=()=>{const s=dados.socios[+b.dataset.waSocio];const v=prompt('WhatsApp do sócio (com DDD):',s.whatsapp||'');if(v!==null){s.whatsapp=v;salvar('WhatsApp do sócio salvo.');}});
@@ -647,48 +770,58 @@ function render(){
     dados.documentos.push({nome:$('#docNome').value.trim()||url,url,obs:''});salvar('Documento adicionado.');};}
  }
 
- if(aba==='gestao'&&norm(usuario.name)==='cassiano'){
-  const telas=ABAS;
+ if(aba==='gestao'&&usuario.papel==='presidente'){
+  const telas=ABAS.filter(([id])=>TELA_SB[id]);
   c.innerHTML=`<div class="card"><h3>👑 Gerenciamento — somente presidente</h3>
-   <p class="mut">Controle total: permissões por tela, cadastrar usuários, bloquear/desbloquear e redefinir senha inicial. Depois de alterar, exporte e envie ao Mosqueteiro para publicar para todos.</p>
-   ${vault.users.map(u=>{const perm=dados.permissoes[u.name];const bloq=(dados.bloqueados||[]).map(norm).includes(norm(u.name));
-    return `<div class="card" style="box-shadow:none;border:1px solid #edf0f7"><b>${esc(u.name)}</b>
-     <span class="tag">${u.role==='admin'?'Acesso total':'Consulta'}</span>${bloq?' <span class="tag" style="background:#ffe1e1;color:var(--red)">BLOQUEADO</span>':''}
-     <div style="margin:8px 0">${telas.map(([id,t])=>`<label style="display:inline-block;margin:3px 10px 3px 0;color:var(--txt)"><input type="checkbox" data-perm="${esc(u.name)}:${id}" ${!perm||perm.includes(id)?'checked':''} style="width:auto"> ${t}</label>`).join('')}</div>
-     ${norm(u.name)!=='cassiano'?`<button class="ghost small" data-bloquear="${esc(u.name)}">${bloq?'Desbloquear':'Bloquear'} acesso</button>
-     <button class="ghost small" data-reset="${esc(u.name)}">Redefinir senha inicial</button>`:''}</div>`}).join('')}
-   <p><button id="gSalvarPerm">Salvar permissões</button>
-   <button class="ghost" id="gExport">Exportar dados + usuários (criptografado)</button></p></div>
+   <p class="mut">Permissões por tela e bloqueio valem no servidor (RLS), na hora. Novo usuário: cadastre abaixo (convite por e-mail do Supabase) ou crie no painel Supabase e libere o perfil aqui.</p>
+   ${sbProfiles.map(u=>{const perm=dados.permissoes[u.display_name]||[];
+    return `<div class="card" style="box-shadow:none;border:1px solid #edf0f7"><b>${esc(u.display_name)}</b>
+     <span class="tag">${u.role==='presidente'?'Presidente':u.role==='admin'?'Acesso total':'Consulta'}</span>${!u.active?' <span class="tag" style="background:#ffe1e1;color:var(--red)">BLOQUEADO</span>':''}
+     <div style="margin:8px 0">${telas.map(([id,t])=>`<label style="display:inline-block;margin:3px 10px 3px 0;color:var(--txt)"><input type="checkbox" data-perm="${u.user_id}:${id}" ${u.role!=='consulta'||perm.includes(id)?'checked':''} ${u.role!=='consulta'?'disabled':''} style="width:auto"> ${t}</label>`).join('')}</div>
+     ${u.user_id!==usuario.id?`<button class="ghost small" data-bloquear="${u.user_id}" data-ativo="${u.active?'1':'0'}">${u.active?'Bloquear':'Desbloquear'} acesso</button>`:''}</div>`}).join('')}
+   <p><button id="gSalvarPerm">Salvar permissões no servidor</button></p></div>
   <div class="card"><h3>Cadastrar novo usuário</h3><div class="row">
-   <div><label>Nome (login)</label><input id="gNome" placeholder="Ex.: Maria"></div>
+   <div><label>Nome</label><input id="gNome" placeholder="Ex.: Maria"></div>
+   <div><label>E-mail</label><input id="gEmail" type="email" placeholder="maria@email.com"></div>
    <div><label>Senha inicial</label><input id="gSenha" placeholder="Mínimo 8 caracteres"></div>
    <div><label>Nível</label><select id="gNivel"><option value="consulta">Somente consulta</option><option value="admin">Acesso total</option></select></div></div>
    <p><button id="gAdd">Cadastrar usuário</button></p>
-   <p class="mut">O novo usuário entra com nome + senha inicial e troca a senha no primeiro acesso. Vale para todos após exportar e publicar.</p></div>`;
-  const exportar=async()=>{const enc=await encryptData(dataKeyRaw,dados);
-   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...vault,data:enc},null,2)],{type:'application/json'}));a.download='dados.enc.json';a.click();};
-  $('#gExport').onclick=exportar;
-  $('#gSalvarPerm').onclick=()=>{vault.users.forEach(u=>{dados.permissoes[u.name]=telas.filter(([id])=>{
-    const el=document.querySelector(`[data-perm="${CSS.escape(u.name)}:${id}"]`);return el&&el.checked;}).map(([id])=>id);});
-   salvar('Permissões salvas.');};
-  document.querySelectorAll('[data-bloquear]').forEach(b=>b.onclick=()=>{const nome=b.dataset.bloquear;
-   dados.bloqueados=dados.bloqueados||[];
-   if(dados.bloqueados.map(norm).includes(norm(nome)))dados.bloqueados=dados.bloqueados.filter(x=>norm(x)!==norm(nome));
-   else dados.bloqueados.push(nome);
-   salvar('Acesso de '+nome+' atualizado.');});
-  const wrapSenha=async senha=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-   const k=await deriveKey(senha,salt);const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,dataKeyRaw);
-   return {salt:b64(salt),iv:b64(iv),wrapped:b64(wrapped)};};
-  document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=async()=>{const nome=b.dataset.reset;
-   const nova=prompt('Nova senha inicial de '+nome+' (mínimo 8):');if(!nova||nova.length<8)return;
-   const u=vault.users.find(x=>x.name===nome);Object.assign(u,await wrapSenha(nova),{mustChange:true});
-   alert('Senha inicial de '+nome+' redefinida. Exporte e publique para valer.');exportar();});
-  $('#gAdd').onclick=async()=>{const nome=$('#gNome').value.trim(),senha=$('#gSenha').value;
-   if(!nome||senha.length<8){alert('Preencha nome e senha inicial (mínimo 8).');return;}
-   if(vault.users.some(u=>norm(u.name)===norm(nome))){alert('Já existe usuário com esse nome.');return;}
-   vault.users.push({name:nome,role:$('#gNivel').value,mustChange:true,...await wrapSenha(senha)});
-   dados.permissoes[nome]=telas.map(([id])=>id);
-   alert('Usuário '+nome+' cadastrado. Exporte e publique para ele conseguir entrar.');salvar('Usuário cadastrado.');};
+   <p class="mut">A pessoa entra com e-mail + senha inicial e troca a senha no app. Se o cadastro público estiver desligado no Supabase, convide pelo painel (Authentication → Invite) e depois libere o perfil.</p></div>`;
+  $('#gSalvarPerm').onclick=async()=>{
+    try{
+      for(const u of sbProfiles.filter(x=>x.role==='consulta')){
+        const linhas=telas.map(([id])=>({user_id:u.user_id,screen:TELA_SB[id],
+          can_view:!!document.querySelector(`[data-perm="${u.user_id}:${id}"]`)?.checked,can_edit:false}));
+        // telas que compartilham a mesma screen: libera se qualquer uma marcada
+        const porScreen={};linhas.forEach(l=>{porScreen[l.screen]=porScreen[l.screen]||l;porScreen[l.screen].can_view=porScreen[l.screen].can_view||l.can_view;});
+        await sbFetch('/rest/v1/user_permissions?on_conflict=user_id,screen',{method:'POST',
+          headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(Object.values(porScreen))});
+      }
+      alert('Permissões salvas no servidor.');await carregarDados();montarAbas();render();
+    }catch(e){alert('Erro ao salvar permissões: '+e.message);}
+  };
+  document.querySelectorAll('[data-bloquear]').forEach(b=>b.onclick=async()=>{
+    try{await sbFetch('/rest/v1/profiles?user_id=eq.'+b.dataset.bloquear,{method:'PATCH',
+      headers:{Prefer:'return=minimal'},body:JSON.stringify({active:b.dataset.ativo!=='1'})});
+      alert('Acesso atualizado no servidor.');await carregarDados();montarAbas();render();}
+    catch(e){alert('Erro: '+e.message);}
+  });
+  $('#gAdd').onclick=async()=>{
+    const nome=$('#gNome').value.trim(),email=$('#gEmail').value.trim(),senha=$('#gSenha').value;
+    if(!nome||!email||senha.length<8){alert('Preencha nome, e-mail e senha inicial (mínimo 8).');return;}
+    try{
+      const novo=await sbFetch('/auth/v1/signup',{method:'POST',noAuth:true,body:JSON.stringify({email,password:senha})});
+      const uid=novo.id||(novo.user&&novo.user.id);
+      if(!uid)throw new Error('cadastro não retornou usuário (confirmação de e-mail pode estar pendente)');
+      await sbFetch('/rest/v1/profiles',{method:'POST',headers:{Prefer:'return=minimal'},
+        body:JSON.stringify({user_id:uid,display_name:nome,role:$('#gNivel').value,active:true})});
+      const screens=[...new Set(Object.values(TELA_SB))].map(screen=>({user_id:uid,screen,can_view:true,can_edit:false}));
+      await sbFetch('/rest/v1/user_permissions?on_conflict=user_id,screen',{method:'POST',
+        headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(screens)});
+      alert('Usuário '+nome+' cadastrado. Passe e-mail e senha inicial só para ele(a).');
+      await carregarDados();montarAbas();render();
+    }catch(e){alert('Não foi possível cadastrar: '+e.message+'\nAlternativa: convidar pelo painel Supabase (Authentication → Invite user) e rodar o SQL de perfil.');}
+  };
  }
 
 }
