@@ -128,7 +128,7 @@ async function trocarSenha(primeiro){
 }
 $('#trocarSenha').onclick=()=>trocarSenha(false);
 
-const ABAS=[['resumo','Resumo'],['alertas','Alertas'],['lanc','Entradas e saídas'],['prev','Previsão'],['socios','Sócios'],['patr','Patrocinadores'],['centros','Centros de custo']];
+const ABAS=[['resumo','Resumo'],['alertas','Alertas'],['lanc','Lançamento'],['prev','Previsão'],['socios','Sócios'],['patr','Patrocinadores'],['centros','Centros de custo']];
 let filtroCota='';let calMes=new Date().toISOString().slice(0,7), calDia=null, filtroCentro='', filtroTipo='';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hoje=()=>new Date().toISOString().slice(0,10);
@@ -153,11 +153,11 @@ function ensure(){
 function montarAbas(){
  ensure();
  const n=alertas().filter(a=>a.nivel==='vermelho').length;
- const abas=admin()?[...ABAS,['admin','Administrar / Lançar']]:ABAS;
+ const abas=ABAS;
  $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}${id==='alertas'&&n?' ('+n+')':''}</button>`).join('');
  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
 }
-function salvar(msg){dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte em Administrar e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
+function salvar(msg){dados.atualizadoEm=hoje();localStorage.setItem('cecb-dados-rascunho',JSON.stringify(dados));$('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);if(msg)alert(msg+' Exporte na tela Lançamento e envie ao Mosqueteiro para publicar para todos.');montarAbas();render();}
 function alertas(){
  ensure();const h=hoje(),out=[];
  dados.previsao.filter(p=>p.status!=='pago'&&p.vencimento&&p.vencimento<h).forEach(p=>out.push({nivel:'vermelho',texto:`${p.tipo==='receber'?'Recebimento vencido':'Conta vencida'}: ${p.descricao} — ${dbr(p.vencimento)} — ${p.valor?brl(p.valor):'a conferir'}`}));
@@ -195,7 +195,7 @@ function render(){
   let ls=[...dados.lancamentos].sort((a,b)=>b.data.localeCompare(a.data));
   if(filtroCentro)ls=ls.filter(l=>l.centro===filtroCentro); if(filtroTipo)ls=ls.filter(l=>l.tipo===filtroTipo);
   const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
-  c.innerHTML=`<div class="card"><h3>Entradas e saídas</h3><div class="row">
+  c.innerHTML=`<div class="card"><h3>Lançamento — entradas e saídas</h3><div class="row">
    <div><label>Centro de custo</label><select id="fCentro"><option value="">Todos</option>${centroOpts('',filtroCentro)}</select></div>
    <div><label>Tipo</label><select id="fTipo"><option value="">Todos</option><option value="entrada" ${filtroTipo==='entrada'?'selected':''}>Entradas</option><option value="saida" ${filtroTipo==='saida'?'selected':''}>Saídas</option></select></div></div>
    <p>Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Saldo <b class="${valCls(e-s,1)}">${brl(e-s)}</b></p>
@@ -309,8 +309,8 @@ function render(){
    <p><button id="ncAdd">Cadastrar centro</button></p></div>`:''}`;
   if(admin())$('#ncAdd').onclick=()=>{if(!$('#ncNome').value)return;dados.centros.push({nome:$('#ncNome').value,tipo:$('#ncTipo').value,ativo:true});salvar('Centro cadastrado.');};
  }
- if(aba==='admin'&&admin()){
-  c.innerHTML=`<div class="card"><h3>Novo lançamento</h3>
+ if(aba==='lanc'&&admin()){
+  c.insertAdjacentHTML('beforeend',`<div class="card"><h3>Novo lançamento</h3>
    <label>Destino / aba</label><select id="aDestino">
     <option value="lanc">Entradas e saídas (dia a dia, jogo, ingressos…)</option>
     <option value="prev">Previsão (conta a receber / a pagar)</option>
@@ -326,7 +326,7 @@ function render(){
    <label>Valor (R$)</label><input id="aValor" inputmode="decimal" placeholder="19,90">
    <p><button id="aAdd">Adicionar no destino escolhido</button></p>
    <p class="mut">Alterações ficam neste aparelho até exportar e publicar no GitHub (Mosqueteiro publica). Dados seguem criptografados.</p>
-   <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p></div>`;
+   <p><button class="ghost" id="aExport">Exportar dados atualizados (criptografado)</button></p></div>`);
   const upd=()=>{const d=$('#aDestino').value;$('#aSocioWrap').classList.toggle('hide',d!=='socios');$('#aPatrWrap').classList.toggle('hide',d!=='patr');
    if(d==='socios'){$('#aTipo').value='entrada';$('#aCentro').innerHTML=centroOpts('receita','Plano de sócios');}
    if(d==='patr'){$('#aTipo').value='entrada';$('#aCentro').innerHTML=centroOpts('receita','Patrocínio');}};
