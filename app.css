@@ -1,0 +1,106 @@
+:root{--navy:#0a1f44;--red:#d71920;--bg:#f4f6fb;--card:#fff;--txt:#16233f;--mut:#68738c;--ok:#0a7d42;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:linear-gradient(135deg,var(--navy),#12306b);color:#fff;padding:22px 18px 18px}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(10,31,68,.08)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi b{font-size:24px;display:block}.kpi span{color:var(--mut);font-size:13px}
+label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #ccd4e4;border-radius:10px;font-size:16px;background:#fff}
+button{background:var(--red);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:600;cursor:pointer}
+button.ghost{background:#e8edf7;color:var(--navy)}button.small{padding:7px 12px;font-size:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+nav button{background:#e8edf7;color:var(--navy)}nav button.on{background:var(--navy);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 6px;border-bottom:1px solid #edf0f7;text-align:left;vertical-align:top}
+.pos{color:var(--ok);font-weight:700}.neg{color:var(--red);font-weight:700}.mut{color:var(--mut);font-size:13px}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;background:#e8edf7;font-size:12px;font-weight:600}
+.err{color:var(--red);font-weight:600}.hide{display:none}
+.saldoPos{color:#1455d9;font-weight:800}.saldoNeg{color:var(--red);font-weight:800}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.cal div{border:1px solid #e3e8f4;border-radius:10px;padding:8px;min-height:64px;font-size:13px;cursor:pointer;background:#fff}
+.cal .dow{min-height:0;text-align:center;font-weight:700;background:#e8edf7;cursor:default}.cal .fora{opacity:.35}.cal .hoje{outline:2px solid var(--navy)}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;background:#eef2fb;font-size:12px;margin:2px}
+.alerta{border-left:5px solid var(--red);padding:10px;background:#fff5f5;border-radius:8px;margin:8px 0}
+.aviso{border-left:5px solid #d97706;padding:10px;background:#fffaf0;border-radius:8px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:150px}
+footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
+body.dark{--bg:#0b1226;--card:#141f3d;--txt:#eef2ff;--mut:#9fb0d0}
+body.dark input,body.dark select,body.dark textarea{background:#0e1834;color:var(--txt);border-color:#2a3a66}
+body.dark button.ghost,body.dark nav button{background:#1c2a52;color:#dbe6ff}
+body.dark nav button.on{background:linear-gradient(90deg,#123a7d,#d71920);color:#fff}
+body.dark td,body.dark th{border-color:#24335e}
+body.dark .cal div{background:#101b38;border-color:#24335e}body.dark .cal .dow{background:#1c2a52}
+body.dark .tag{background:#1c2a52;color:#dbe6ff}body.dark .badge{background:#1c2a52;color:#dbe6ff}
+body.dark .alerta{background:#3a1420}body.dark .aviso{background:#3a2c10}
+nav button{transition:all .15s}
+@media(min-width:820px){
+ body.logado main{margin-left:238px;max-width:1100px}
+ body.logado nav{position:fixed;left:0;top:0;bottom:0;width:222px;z-index:20;flex-direction:column;flex-wrap:nowrap;
+  background:linear-gradient(180deg,#0a1f44,#0d2a5e 60%,#7d0f16 150%);padding:96px 14px 18px;margin:0;overflow-y:auto;
+  box-shadow:6px 0 24px rgba(10,31,68,.25)}
+ body.logado nav::before{content:'💙❤️ CAMPO BOM\A FUTSAL';white-space:pre;position:absolute;top:20px;left:18px;color:#fff;font-weight:900;font-size:17px;line-height:1.25}
+ body.logado nav button{background:rgba(255,255,255,.08);color:#dbe6ff;text-align:left;padding:13px 14px;border-radius:12px;font-size:15px}
+ body.logado nav button:hover{background:rgba(255,255,255,.18);transform:translateX(3px)}
+ body.logado nav button.on{background:linear-gradient(90deg,#d71920,#ff4757);color:#fff;box-shadow:0 6px 16px rgba(215,25,32,.4)}
+}
+@media(max-width:819px){nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}nav button{white-space:nowrap}}
+
+.hero{background:linear-gradient(135deg,#0a1f44,#123a7d 55%,#d71920 160%);color:#fff;border-radius:18px;padding:22px;margin:0 0 14px;box-shadow:0 10px 28px rgba(10,31,68,.28)}
+.hero .rot{opacity:.85;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.hero .big{font-size:clamp(36px,8vw,56px);font-weight:900;line-height:1.05;margin:4px 0}
+.bar{height:16px;border-radius:99px;background:#e8edf7;overflow:hidden}.bar i{display:block;height:100%;border-radius:99px}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:8px}
+.cols{display:flex;align-items:end;gap:10px;height:170px;padding-top:18px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;gap:4px}
+.col .par{display:flex;align-items:end;gap:3px;height:120px}.col .b{width:16px;border-radius:6px 6px 0 0;min-height:2px}
+.col small{color:var(--mut);font-size:11px;text-align:center}
+
+/* ===== Responsivo PC / Android / iOS ===== */
+html{-webkit-text-size-adjust:100%}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+button,input,select,textarea{font:inherit}
+button{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,select,textarea{min-height:44px}
+.tableWrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+.tableWrap table{min-width:520px}
+.histItem{border:1px solid #e3e8f4;border-radius:12px;padding:12px;margin:10px 0;background:var(--card)}
+body.dark .histItem{border-color:#24335e}
+.histItem summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.histDiff{font-size:13px;margin-top:8px;word-break:break-word}
+.histDiff td{padding:6px}
+@media(min-width:1200px){body.logado main{max-width:1240px}main{max-width:1100px}.grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+@media(min-width:820px) and (max-width:1199px){body.logado main{margin-left:222px;max-width:none}main{padding:18px}}
+@media(max-width:819px){
+ header{padding:calc(14px + env(safe-area-inset-top)) 14px 12px}header h1{font-size:19px}header p{font-size:13px}
+ main{padding:12px 10px calc(92px + env(safe-area-inset-bottom))}
+ .card{padding:13px;border-radius:13px}
+ .grid{grid-template-columns:repeat(2,1fr);gap:9px}.kpi b{font-size:19px}
+ .row{flex-direction:column;align-items:stretch}.row>div{min-width:0;width:100%}
+ .row button{width:100%}
+ body.logado nav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+  background:linear-gradient(90deg,#0a1f44,#12306b 60%,#7d0f16 160%);box-shadow:0 -6px 24px rgba(10,31,68,.3);
+  overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+ body.logado nav::-webkit-scrollbar{display:none}
+ body.logado nav button{background:rgba(255,255,255,.1);color:#dbe6ff;padding:10px 13px;border-radius:12px;font-size:14px;flex:0 0 auto}
+ body.logado nav button.on{background:linear-gradient(90deg,#d71920,#ff4757);color:#fff}
+ footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ .cal{gap:4px}.cal div{padding:5px;min-height:52px;font-size:11px;border-radius:8px}
+ .cols{height:150px}.col .b{width:11px}
+ table{font-size:13px}td,th{padding:8px 5px}
+ .hero{padding:17px}.hero .big{font-size:34px}
+}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.kpi b{font-size:17px}header h1{font-size:17px}}
+@media(print){nav,#sino,#tema,#trocarSenha,#sair{display:none!important}body.logado main{margin:0;max-width:none}}
+
+/* Logo do clube no lugar do nome */
+.logoWrap{display:flex;align-items:center;gap:14px}
+.logoClube{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:18px;padding:4px;box-shadow:0 6px 18px rgba(0,0,0,.25);flex:0 0 auto}
+.logoLogin{width:118px;height:118px;object-fit:contain;background:#fff;border-radius:24px;padding:6px;display:block;margin:0 auto 10px;box-shadow:0 8px 22px rgba(10,31,68,.16)}
+.navLogo{display:none}
+@media(min-width:820px){body.logado .navLogo{display:block;text-align:center;margin:0 0 14px}body.logado .navLogo img{width:118px;height:118px;object-fit:contain;background:#fff;border-radius:24px;padding:6px;box-shadow:0 8px 22px rgba(0,0,0,.3)}body.logado nav{padding-top:18px}body.logado nav::before{display:none}}
+@media(max-width:819px){.logoClube{width:56px;height:56px;border-radius:14px}.logoLogin{width:96px;height:96px}}
+:focus-visible{outline:3px solid #f5b301;outline-offset:2px}
+button:disabled{opacity:.55;cursor:wait}
+dialog::backdrop{background:rgba(6,18,44,.55)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
