@@ -128,3 +128,5 @@ body.dark .assistBolha.bot{background:#1c2a52;color:#eef2ff}
 @media(max-width:819px){#assistFab{bottom:calc(92px + env(safe-area-inset-bottom))}
  #assistPainel{bottom:calc(150px + env(safe-area-inset-bottom));max-height:calc(100dvh - 180px)}}
 @media(print){#assistFab,#assistPainel{display:none!important}}
+
+.manterLogado{display:flex;align-items:center;gap:9px;margin:14px 0 4px;font-weight:600;cursor:pointer}.manterLogado input{width:20px;height:20px;accent-color:var(--red);flex:0 0 auto}.manterLogado span{font-weight:400;color:var(--mut);font-size:13px}
