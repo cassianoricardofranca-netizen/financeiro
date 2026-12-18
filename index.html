@@ -34,6 +34,27 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 6px;b
 .aviso{border-left:5px solid #d97706;padding:10px;background:#fffaf0;border-radius:8px;margin:8px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:150px}
 footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
+body.dark{--bg:#0b1226;--card:#141f3d;--txt:#eef2ff;--mut:#9fb0d0}
+body.dark input,body.dark select,body.dark textarea{background:#0e1834;color:var(--txt);border-color:#2a3a66}
+body.dark button.ghost,body.dark nav button{background:#1c2a52;color:#dbe6ff}
+body.dark nav button.on{background:linear-gradient(90deg,#123a7d,#d71920);color:#fff}
+body.dark td,body.dark th{border-color:#24335e}
+body.dark .cal div{background:#101b38;border-color:#24335e}body.dark .cal .dow{background:#1c2a52}
+body.dark .tag{background:#1c2a52;color:#dbe6ff}body.dark .badge{background:#1c2a52;color:#dbe6ff}
+body.dark .alerta{background:#3a1420}body.dark .aviso{background:#3a2c10}
+nav button{transition:all .15s}
+@media(min-width:820px){
+ body.logado main{margin-left:238px;max-width:1100px}
+ body.logado nav{position:fixed;left:0;top:0;bottom:0;width:222px;z-index:20;flex-direction:column;flex-wrap:nowrap;
+  background:linear-gradient(180deg,#0a1f44,#0d2a5e 60%,#7d0f16 150%);padding:96px 14px 18px;margin:0;overflow-y:auto;
+  box-shadow:6px 0 24px rgba(10,31,68,.25)}
+ body.logado nav::before{content:'💙❤️ CAMPO BOM\A FUTSAL';white-space:pre;position:absolute;top:20px;left:18px;color:#fff;font-weight:900;font-size:17px;line-height:1.25}
+ body.logado nav button{background:rgba(255,255,255,.08);color:#dbe6ff;text-align:left;padding:13px 14px;border-radius:12px;font-size:15px}
+ body.logado nav button:hover{background:rgba(255,255,255,.18);transform:translateX(3px)}
+ body.logado nav button.on{background:linear-gradient(90deg,#d71920,#ff4757);color:#fff;box-shadow:0 6px 16px rgba(215,25,32,.4)}
+}
+@media(max-width:819px){nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}nav button{white-space:nowrap}}
+
 .hero{background:linear-gradient(135deg,#0a1f44,#123a7d 55%,#d71920 160%);color:#fff;border-radius:18px;padding:22px;margin:0 0 14px;box-shadow:0 10px 28px rgba(10,31,68,.28)}
 .hero .rot{opacity:.85;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
 .hero .big{font-size:clamp(36px,8vw,56px);font-weight:900;line-height:1.05;margin:4px 0}
@@ -64,7 +85,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
 <section id="app" class="hide">
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
 <div><b id="quem"></b> <span class="badge" id="nivel"></span><div class="mut" id="atualizado"></div></div>
-<div style="display:flex;gap:8px;align-items:center"><button class="ghost small hide" id="sino" title="Alertas" style="position:relative;font-size:18px">🔔<span id="sinoN" style="position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-weight:800"></span></button><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
+<div style="display:flex;gap:8px;align-items:center"><button class="ghost small hide" id="sino" title="Alertas" style="position:relative;font-size:18px">🔔<span id="sinoN" style="position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-weight:800"></span></button><button class="ghost small" id="tema" title="Tema escuro/claro">🌙</button><button class="ghost small" id="trocarSenha">Trocar senha</button><button class="ghost small" id="sair">Sair</button></div>
 </div>
 <nav id="abas"></nav>
 <div id="conteudo"></div>
@@ -116,7 +137,7 @@ $('#entrar').onclick=async()=>{
     if(!raw) raw=await tryUnwrap(entry,senha);
     dataKeyRaw=raw; usuario=entry; dados=await decryptData(raw);
     if((dados.bloqueados||[]).map(norm).includes(norm(entry.name))&&norm(entry.name)!=='cassiano')throw new Error('bloqueado');
-    $('#login').classList.add('hide'); $('#app').classList.remove('hide');
+    $('#login').classList.add('hide'); $('#app').classList.remove('hide');document.body.classList.add('logado');
     $('#quem').textContent=entry.name;
     $('#nivel').textContent=entry.role==='admin'?'Acesso total':'Somente consulta';
     $('#atualizado').textContent='Dados atualizados em '+dbr(dados.atualizadoEm);
@@ -125,6 +146,9 @@ $('#entrar').onclick=async()=>{
   }catch(e){ $('#loginErr').textContent=e&&e.message==='bloqueado'?'Acesso bloqueado pelo presidente. Fale com o Cassiano.':'Nome ou senha não conferem.'; }
 };
 $('#sair').onclick=()=>location.reload();
+const aplicarTema=()=>{const escuro=localStorage.getItem('cecb-tema')==='escuro';document.body.classList.toggle('dark',escuro);$('#tema').textContent=escuro?'☀️':'🌙';};
+$('#tema').onclick=()=>{localStorage.setItem('cecb-tema',document.body.classList.contains('dark')?'claro':'escuro');aplicarTema();};
+aplicarTema();
 $('#sino').onclick=()=>{aba='alertas';montarAbas();render();window.scrollTo({top:0,behavior:'smooth'});};
 
 async function trocarSenha(primeiro){
@@ -139,7 +163,7 @@ async function trocarSenha(primeiro){
 }
 $('#trocarSenha').onclick=()=>trocarSenha(false);
 
-const ABAS=[['resumo','Resumo'],['alertas','Alertas'],['lanc','Lançamento'],['prev','Previsão'],['socios','Sócios'],['patr','Patrocinadores'],['centros','Centros de custo']];
+const ABAS=[['resumo','📊 Resumo'],['alertas','🔔 Alertas'],['lanc','🧾 Lançamento'],['prev','📅 Previsão'],['socios','👥 Sócios'],['patr','🤝 Patrocinadores'],['centros','🎯 Centros de custo']];
 let filtroCota='';let calMes=new Date().toISOString().slice(0,7), calDia=null, filtroCentro='', filtroTipo='';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hoje=()=>new Date().toISOString().slice(0,10);
