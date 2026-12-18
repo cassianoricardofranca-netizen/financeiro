@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a1f44">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Financeiro CECB">
+<link rel="apple-touch-icon" href="icon.svg">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <title>Financeiro Campo Bom Futsal — Diretoria</title>
@@ -66,6 +71,43 @@ nav button{transition:all .15s}
 .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;gap:4px}
 .col .par{display:flex;align-items:end;gap:3px;height:120px}.col .b{width:16px;border-radius:6px 6px 0 0;min-height:2px}
 .col small{color:var(--mut);font-size:11px;text-align:center}
+
+/* ===== Responsivo PC / Android / iOS ===== */
+html{-webkit-text-size-adjust:100%}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+button,input,select,textarea{font:inherit}
+button{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,select,textarea{min-height:44px}
+.tableWrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+.tableWrap table{min-width:520px}
+.histItem{border:1px solid #e3e8f4;border-radius:12px;padding:12px;margin:10px 0;background:var(--card)}
+body.dark .histItem{border-color:#24335e}
+.histItem summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.histDiff{font-size:13px;margin-top:8px;word-break:break-word}
+.histDiff td{padding:6px}
+@media(min-width:1200px){body.logado main{max-width:1240px}main{max-width:1100px}.grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+@media(min-width:820px) and (max-width:1199px){body.logado main{margin-left:222px;max-width:none}main{padding:18px}}
+@media(max-width:819px){
+ header{padding:calc(14px + env(safe-area-inset-top)) 14px 12px}header h1{font-size:19px}header p{font-size:13px}
+ main{padding:12px 10px calc(92px + env(safe-area-inset-bottom))}
+ .card{padding:13px;border-radius:13px}
+ .grid{grid-template-columns:repeat(2,1fr);gap:9px}.kpi b{font-size:19px}
+ .row{flex-direction:column;align-items:stretch}.row>div{min-width:0;width:100%}
+ .row button{width:100%}
+ body.logado nav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+  background:linear-gradient(90deg,#0a1f44,#12306b 60%,#7d0f16 160%);box-shadow:0 -6px 24px rgba(10,31,68,.3);
+  overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+ body.logado nav::-webkit-scrollbar{display:none}
+ body.logado nav button{background:rgba(255,255,255,.1);color:#dbe6ff;padding:10px 13px;border-radius:12px;font-size:14px;flex:0 0 auto}
+ body.logado nav button.on{background:linear-gradient(90deg,#d71920,#ff4757);color:#fff}
+ footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ .cal{gap:4px}.cal div{padding:5px;min-height:52px;font-size:11px;border-radius:8px}
+ .cols{height:150px}.col .b{width:11px}
+ table{font-size:13px}td,th{padding:8px 5px}
+ .hero{padding:17px}.hero .big{font-size:34px}
+}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.kpi b{font-size:17px}header h1{font-size:17px}}
+@media(print){nav,#sino,#tema,#trocarSenha,#sair{display:none!important}body.logado main{margin:0;max-width:none}}
 </style>
 </head>
 <body>
@@ -130,8 +172,13 @@ async function carregarDados(){
   const centroNome=id=>(centros.find(c=>c.id===id)||{}).name||'';
   let socios=[],patrocinadores=[],reservas=[],auditoria=[];
   if(adm){
-    const [members,payments,sponsors,installments,res,audit]=await Promise.all(
-      ['members','member_payments','sponsors','sponsor_installments','reservations','audit_log'].map(sbGet));
+    const [members,payments,sponsors,installments,res]=await Promise.all(
+      ['members','member_payments','sponsors','sponsor_installments','reservations'].map(sbGet));
+    // Histórico de alterações: SOMENTE presidente busca (RLS também nega aos demais)
+    let audit=[];
+    if(papel==='presidente'){
+      audit=await sbFetch('/rest/v1/audit_log?select=*&order=at.desc&limit=500').catch(()=>[]);
+    }
     socios=members.map(m=>({id:m.id,codigo:m.code,nome:m.full_name,plano:m.plan,mensalidade:num(m.monthly_amount),
       diaVencimento:m.due_day||16,adesao:m.joined_on||'',validade:m.valid_until||'2027-12-31',cpfMascarado:m.cpf_masked||'',
       foto:m.photo_path||'',whatsapp:m.whatsapp||'',status:m.status||'ativo',
@@ -139,7 +186,7 @@ async function carregarDados(){
     patrocinadores=sponsors.map(x=>({id:x.id,nome:x.company,cota:x.quota||'',valor:num(x.total_amount)||0,contato:x.contact||'',
       status:x.status||'',obs:x.notes||'',parcelas:installments.filter(i=>i.sponsor_id===x.id).sort((a,b)=>(a.n||0)-(b.n||0))
       .map(i=>({id:i.id,numero:i.n,vencimento:i.due_date,valor:num(i.amount),status:i.paid_on?'pago':'aberto',pagoEm:i.paid_on||''}))}));
-    reservas=res; auditoria=(audit||[]).slice(-300).reverse().map(a=>({quando:a.at,quem:a.user_id||'',aba:'',acao:a.action+' '+a.table_name}));
+    reservas=res; auditoria=(audit||[]).map(a=>({id:a.id,quando:a.at,quem:a.actor_name||'',papel:a.actor_role||'',userId:a.user_id||'',tabela:a.table_name,acao:a.action,rowId:a.row_id||'',campos:a.changed_fields||[],antes:a.old_data||null,depois:a.new_data||null}));
   }else{
     const [mp,sp]=await Promise.all([sbGet('members_public'),sbGet('sponsors_public')]);
     socios=mp.map(m=>({codigo:m.code,nome:m.code,plano:m.plan,mensalidade:num(m.monthly_amount),diaVencimento:16,
@@ -312,12 +359,12 @@ function montarAbas(){
  const n=alertas().filter(a=>a.nivel==='vermelho').length;
  const presidente=usuario.papel==='presidente';
  let abas=ABAS.filter(([id])=>{const perm=dados.permissoes[usuario.name];return presidente||!perm||perm.includes(id);});
- if(presidente)abas=[...abas,['gestao','👑 Gerenciamento']];
+ if(presidente)abas=[...abas,['historico','🕘 Histórico'],['gestao','👑 Gerenciamento']];
  const sino=$('#sino');if(sino){sino.classList.toggle('hide',!admin());$('#sinoN').textContent=n||'';$('#sinoN').style.display=n?'':'none';}
  $('#abas').innerHTML=abas.map(([id,t])=>`<button data-aba="${id}" class="${id===aba?'on':''}">${t}${id==='alertas'&&n?' ('+n+')':''}</button>`).join('');
  document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;montarAbas();render();});
 }
-function auditar(acao){try{dados.auditoria??=[];dados.auditoria.unshift({quando:new Date().toISOString(),quem:usuario?usuario.name:'?',aba,acao});dados.auditoria=dados.auditoria.slice(0,300);}catch(e){}}
+function auditar(acao){/* histórico é gravado no servidor por gatilho do banco (audit_log), só presidente lê */}
 function salvar(msg){auditar(msg||'alteração');dados.atualizadoEm=hoje();
  $('#atualizado').textContent='Salvando no servidor…';montarAbas();render();
  sincronizar().then(()=>{$('#atualizado').textContent='Conectado ao Supabase · salvo no servidor';
@@ -378,6 +425,7 @@ function qrCanvas(texto,box){const qr=new QRCodeGen(0,QRErrorCorrectLevel.M);qr.
 const COTAS={'Master':30000,'Diamante':10000,'Ouro':7000,'Prata':4000,'Bronze':2000,'Personalizada':0};
 function cotaOpts(sel){return Object.keys(COTAS).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${k}${COTAS[k]?' — '+brl(COTAS[k]):''}</option>`).join('');}
 function centroOpts(tipo,sel){return dados.centros.filter(c=>c.ativo&&(!tipo||c.tipo===tipo)).map(c=>`<option ${c.nome===sel?'selected':''}>${esc(c.nome)}</option>`).join('');}
+function envolverTabelas(){document.querySelectorAll('#conteudo table').forEach(t=>{if(t.parentElement.classList.contains('tableWrap'))return;const w=document.createElement('div');w.className='tableWrap';t.parentNode.insertBefore(w,t);w.appendChild(t);});}
 function render(){
  ensure();const c=$('#conteudo');
  const E=dados.lancamentos.filter(l=>l.tipo==='entrada'),S=dados.lancamentos.filter(l=>l.tipo==='saida');
@@ -758,9 +806,7 @@ function render(){
    ${dados.socios.map((s,i)=>{const tel=(s.whatsapp||'').replace(/\D/g,'');const txt=encodeURIComponent(`Olá, ${s.nome}! Mensalidade do sócio ${s.codigo} (${s.plano}) de ${brl(s.mensalidade)} vence dia ${s.diaVencimento}. Pix chave CNPJ do clube: 60824097000189. Obrigado por apoiar o Campo Bom Futsal! 💙❤️`);
     return `<p><b>${s.codigo} — ${esc(s.nome)}</b> ${tel?`<a href="https://wa.me/${tel.startsWith('55')?tel:'55'+tel}?text=${txt}" target="_blank" rel="noopener noreferrer"><button class="ghost small">Cobrar no WhatsApp</button></a>`:'<span class="mut">sem WhatsApp cadastrado</span>'}
     ${admin()?`<button class="ghost small" data-wa-socio="${i}">Cadastrar WhatsApp</button>`:''}</p>`}).join('')}</div>
-  ${admin()?`<div class="card"><h3>🛡️ Auditoria (quem fez o quê)</h3>
-   <table>${(dados.auditoria||[]).slice(0,30).map(a=>`<tr><td>${esc((a.quando||'').slice(0,16).replace('T',' '))}</td><td>${esc(a.quem)}</td><td>${esc(a.aba||'')}</td><td>${esc(a.acao||'')}</td></tr>`).join('')||'<tr><td class="mut">Sem registros ainda.</td></tr>'}</table>
-   <p class="mut">Backup: use “Exportar backup (JSON)” na tela Lançamento e guarde o arquivo. Sessão encerra sozinha após 15 min sem uso.</p></div>`:''}`;
+  ${admin()?`<div class="card"><h3>🛡️ Segurança</h3><p class="mut">Backup: use “Exportar backup (JSON)” na tela Lançamento e guarde o arquivo. Sessão encerra sozinha após 15 min sem uso. O histórico de alterações é exclusivo do presidente.</p></div>`:''}`;
   document.querySelectorAll('[data-est]').forEach(b=>b.onclick=()=>{const[i,d]=b.dataset.est.split(':').map(Number);dados.estoque[i].qtd=Math.max(0,(dados.estoque[i].qtd||0)+d);salvar('Estoque atualizado.');});
   document.querySelectorAll('[data-tarefa]').forEach(ch=>ch.onchange=()=>{dados.tarefas[+ch.dataset.tarefa].feita=ch.checked;salvar('Tarefa atualizada.');});
   document.querySelectorAll('[data-wa-socio]').forEach(b=>b.onclick=()=>{const s=dados.socios[+b.dataset.waSocio];const v=prompt('WhatsApp do sócio (com DDD):',s.whatsapp||'');if(v!==null){s.whatsapp=v;salvar('WhatsApp do sócio salvo.');}});
@@ -769,6 +815,46 @@ function render(){
    $('#docAdd').onclick=()=>{const url=$('#docUrl').value.trim();if(!/^https:\/\//.test(url)){alert('Link precisa começar com https://');return;}
     dados.documentos.push({nome:$('#docNome').value.trim()||url,url,obs:''});salvar('Documento adicionado.');};}
  }
+
+ if(aba==='historico'&&usuario.papel==='presidente'){
+  const nomes={entries:'Lançamentos',forecasts:'Previsão',cost_centers:'Centros de custo',members:'Sócios',member_payments:'Mensalidades',sponsors:'Patrocinadores',sponsor_installments:'Parcelas patrocinador',games:'Jogos',reservations:'Reservas/check-in',inventory:'Estoque',tasks:'Tarefas',documents:'Documentos',profiles:'Usuários/perfis',user_permissions:'Permissões'};
+  const acoes={INSERT:'➕ Criou',UPDATE:'✏️ Alterou',DELETE:'🗑️ Excluiu'};
+  const rotulo=r=>{const d=r.depois||r.antes||{};return d.description||d.full_name||d.company||d.name||d.title||d.item||d.display_name||d.code||r.rowId||'';};
+  const fmtV=v=>v===null||v===undefined||v===''?'—':(typeof v==='object'?JSON.stringify(v):String(v));
+  const quemNome=r=>r.quem||(sbProfiles.find(x=>x.user_id===r.userId)||{}).display_name||(r.userId?'Usuário removido':'Sistema/SQL');
+  const usuariosHist=[...new Set((dados.auditoria||[]).map(quemNome))].sort();
+  c.innerHTML=`<div class="card"><h3>🕘 Histórico de alterações — somente presidente</h3>
+   <p class="mut">Quem fez o quê, quando, com antes → depois. Gravado no servidor por gatilho do banco: vale para presidente, admin e qualquer alteração direta nas tabelas. Ninguém mais enxerga esta tela nem a tabela (RLS).</p>
+   <div class="row"><div><label>Usuário</label><select id="hUser"><option value="">Todos</option>${usuariosHist.map(u=>`<option>${esc(u)}</option>`).join('')}</select></div>
+   <div><label>Ação</label><select id="hAcao"><option value="">Todas</option><option value="INSERT">Criou</option><option value="UPDATE">Alterou</option><option value="DELETE">Excluiu</option></select></div>
+   <div><label>Área</label><select id="hTab"><option value="">Todas</option>${Object.entries(nomes).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
+   <div><label>Buscar</label><input id="hBusca" placeholder="Nome, descrição, valor…"></div></div>
+   <p><button class="ghost small" id="hAtualizar">↻ Atualizar do servidor</button>
+   <button class="ghost small" id="hCsv">Exportar histórico CSV</button>
+   <span class="mut" id="hTotal"></span></p><div id="hLista"></div></div>`;
+  const desenha=()=>{
+   const fu=$('#hUser').value,fa=$('#hAcao').value,ft=$('#hTab').value,fb=norm($('#hBusca').value||'');
+   const lista=(dados.auditoria||[]).filter(r=>(!fu||quemNome(r)===fu)&&(!fa||r.acao===fa)&&(!ft||r.tabela===ft)
+     &&(!fb||norm(quemNome(r)+' '+rotulo(r)+' '+(nomes[r.tabela]||r.tabela)+' '+JSON.stringify(r.depois||r.antes||{})).includes(fb)));
+   $('#hTotal').textContent=lista.length+' registro(s)'+((dados.auditoria||[]).length>=500?' (últimos 500 — exporte/refine o filtro)':'');
+   $('#hLista').innerHTML=lista.map(r=>{
+     const campos=(r.campos&&r.campos.length?r.campos:Object.keys(r.depois||r.antes||{}));
+     const dif=campos.filter(k=>JSON.stringify((r.antes||{})[k])!==JSON.stringify((r.depois||{})[k]));
+     const linhas=(r.acao==='UPDATE'?dif:campos).slice(0,20).map(k=>`<tr><td><b>${esc(k)}</b></td><td>${esc(fmtV((r.antes||{})[k]))}</td><td>→</td><td>${esc(fmtV((r.depois||{})[k]))}</td></tr>`).join('');
+     return `<details class="histItem"><summary><span class="badge">${acoes[r.acao]||esc(r.acao)}</span>
+      <b>${esc(quemNome(r))}</b>${r.papel?' <span class="tag">'+esc(r.papel)+'</span>':''}
+      <span>${esc(nomes[r.tabela]||r.tabela)}: ${esc(rotulo(r))}</span>
+      <span class="mut">${esc((r.quando||'').slice(0,16).replace('T',' '))}</span></summary>
+      ${linhas?`<table class="histDiff"><tr><th>Campo</th><th>Antes</th><th></th><th>Depois</th></tr>${linhas}</table>`:'<p class="mut">Sem detalhe de campos (registro anterior à ativação do histórico detalhado).</p>'}
+      </details>`;}).join('')||'<p class="mut">Nenhuma alteração encontrada com esses filtros.</p>';
+   envolverTabelas();
+  };
+  ['hUser','hAcao','hTab'].forEach(id=>$('#'+id).onchange=desenha);
+  $('#hBusca').oninput=desenha; desenha();
+  $('#hAtualizar').onclick=async()=>{await carregarDados();montarAbas();render();};
+  $('#hCsv').onclick=()=>baixar('historico-alteracoes.csv','quando;quem;papel;acao;area;registro;campos\n'+(dados.auditoria||[]).map(r=>[(r.quando||'').slice(0,19).replace('T',' '),quemNome(r),r.papel,r.acao,nomes[r.tabela]||r.tabela,rotulo(r),(r.campos||[]).join(', ')].map(csvEsc).join(';')).join('\n'),'text/csv;charset=utf-8');
+ }
+
 
  if(aba==='gestao'&&usuario.papel==='presidente'){
   const telas=ABAS.filter(([id])=>TELA_SB[id]);
@@ -824,6 +910,7 @@ function render(){
   };
  }
 
+ envolverTabelas();
 }
 /* QRCode for JavaScript - Copyright (c) 2009 Kazuhiko Arase - MIT license - http://www.d-project.com/ */
 var QRMode={
