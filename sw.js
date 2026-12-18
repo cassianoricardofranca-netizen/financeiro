@@ -1,4 +1,4 @@
-const CACHE='financeiro-cecb-v5';
+const CACHE='financeiro-cecb-v6';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon.svg'])));self.skipWaiting();});
 self.addEventListener('activate',e=>self.clients.claim());
 // dados.enc.json sempre da rede (nunca cachear versão velha do financeiro)

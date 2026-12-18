@@ -34,6 +34,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 6px;b
 .aviso{border-left:5px solid #d97706;padding:10px;background:#fffaf0;border-radius:8px;margin:8px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:150px}
 footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
+.hero{background:linear-gradient(135deg,#0a1f44,#123a7d 55%,#d71920 160%);color:#fff;border-radius:18px;padding:22px;margin:0 0 14px;box-shadow:0 10px 28px rgba(10,31,68,.28)}
+.hero .rot{opacity:.85;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.hero .big{font-size:clamp(36px,8vw,56px);font-weight:900;line-height:1.05;margin:4px 0}
+.bar{height:16px;border-radius:99px;background:#e8edf7;overflow:hidden}.bar i{display:block;height:100%;border-radius:99px}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:8px}
+.cols{display:flex;align-items:end;gap:10px;height:170px;padding-top:18px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;gap:4px}
+.col .par{display:flex;align-items:end;gap:3px;height:120px}.col .b{width:16px;border-radius:6px 6px 0 0;min-height:2px}
+.col small{color:var(--mut);font-size:11px;text-align:center}
 </style>
 </head>
 <body>
@@ -175,15 +184,51 @@ function render(){
  const E=dados.lancamentos.filter(l=>l.tipo==='entrada'),S=dados.lancamentos.filter(l=>l.tipo==='saida');
  const totE=soma(E,l=>l.valor),totS=soma(S,l=>l.valor),saldo=totE-totS;
  if(aba==='resumo'){
-  c.innerHTML=`<div class="grid">
-   <div class="card kpi"><span>Saldo dos registros</span><b class="${valCls(saldo,1)}">${brl(saldo)}</b><span>não é saldo em banco</span></div>
-   <div class="card kpi"><span>Entradas</span><b class="pos">${brl(totE)}</b></div>
-   <div class="card kpi"><span>Saídas</span><b class="neg">${brl(totS)}</b></div>
-   <div class="card kpi"><span>A receber previsto</span><b class="pos">${brl(soma(dados.previsao.filter(p=>p.tipo==='receber'&&p.status!=='pago'),p=>p.valor))}</b></div>
-   <div class="card kpi"><span>A pagar previsto</span><b class="neg">${brl(soma(dados.previsao.filter(p=>p.tipo==='pagar'&&p.status!=='pago'),p=>p.valor))}</b></div>
-   <div class="card kpi"><span>Alertas vencidos</span><b class="neg">${alertas().filter(a=>a.nivel==='vermelho').length}</b></div></div>
-  <div class="card"><h3>Total do dia</h3><input type="date" id="dia" value="${hoje()}" style="max-width:220px"><div id="diaOut" style="margin-top:10px"></div></div>
-  <div class="card"><h3>Por centro de custo</h3>${dados.centros.map(cc=>{const ls=dados.lancamentos.filter(l=>l.centro===cc.nome);if(!ls.length)return'';const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);return `<p><b>${esc(cc.nome)}</b> <span class="tag">${cc.tipo}</span> Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Saldo <b class="${valCls(e-s,1)}">${brl(e-s)}</b></p>`}).join('')||'<p class="mut">Sem lançamentos.</p>'}</div>`;
+  const aRec=soma(dados.previsao.filter(p=>p.tipo==='receber'&&p.status!=='pago'),p=>p.valor);
+  const aPag=soma(dados.previsao.filter(p=>p.tipo==='pagar'&&p.status!=='pago'),p=>p.valor);
+  const tot=totE+totS||1,pctE=Math.round(totE/tot*100);
+  const C=2*Math.PI*70,seg=C*totE/tot;
+  const centros=dados.centros.map(cc=>{const ls=dados.lancamentos.filter(l=>l.centro===cc.nome);
+    return {nome:cc.nome,tipo:cc.tipo,v:soma(ls,l=>l.valor)};}).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,6);
+  const maxC=Math.max(1,...centros.map(x=>x.v));
+  const meses=[];const base=new Date();base.setDate(1);
+  for(let k=0;k<6;k++){const d=new Date(base);d.setMonth(d.getMonth()+k);
+   const mm=d.toISOString().slice(0,7);const ps=dados.previsao.filter(p=>(p.vencimento||'').startsWith(mm)&&p.status!=='pago');
+   meses.push({rot:['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][d.getMonth()]+'/'+String(d.getFullYear()).slice(2),
+    r:soma(ps.filter(p=>p.tipo==='receber'),p=>p.valor),pg:soma(ps.filter(p=>p.tipo==='pagar'),p=>p.valor)});}
+  const maxM=Math.max(1,...meses.flatMap(m=>[m.r,m.pg]));
+  c.innerHTML=`
+  <div class="hero"><div class="rot">💙❤️ Saldo dos registros · Campo Bom Futsal</div>
+   <div class="big" style="color:${saldo>=0?'#7db4ff':'#ff8a8f'}">${brl(saldo)}</div>
+   <div>Entradas <b style="color:#5eeaa0">${brl(totE)}</b> · Saídas <b style="color:#ff8a8f">${brl(totS)}</b> · não é saldo em banco</div></div>
+  <div class="grid">
+   <div class="card kpi"><span>🟢 A receber previsto</span><b class="pos">${brl(aRec)}</b></div>
+   <div class="card kpi"><span>🔴 A pagar previsto</span><b class="neg">${brl(aPag)}</b></div>
+   <div class="card kpi"><span>⚖️ Resultado previsto</span><b class="${valCls(aRec-aPag,1)}">${brl(aRec-aPag)}</b></div>
+   <div class="card kpi"><span>🚨 Alertas vencidos</span><b class="neg">${alertas().filter(a=>a.nivel==='vermelho').length}</b></div>
+   <div class="card kpi"><span>👥 Sócios</span><b>${dados.socios.length}</b><span>recorrente ${brl(dados.sociosRecorrente||0)}/mês</span></div>
+   <div class="card kpi"><span>🤝 Patrocinadores</span><b>${dados.patrocinadores.length}</b><span>${brl(soma(dados.patrocinadores,p=>p.valor))} em cotas</span></div></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">
+   <div class="card"><h3>Entradas × Saídas</h3>
+    <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+     <svg width="170" height="170" viewBox="0 0 170 170">
+      <circle cx="85" cy="85" r="70" fill="none" stroke="#d71920" stroke-width="26"/>
+      <circle cx="85" cy="85" r="70" fill="none" stroke="#0a7d42" stroke-width="26" stroke-dasharray="${seg} ${C}" transform="rotate(-90 85 85)" stroke-linecap="round"/>
+      <text x="85" y="82" text-anchor="middle" font-size="30" font-weight="900" fill="#0a1f44">${pctE}%</text>
+      <text x="85" y="106" text-anchor="middle" font-size="12" fill="#68738c">entradas</text></svg>
+     <div><p>🟢 Entradas<br><b class="pos" style="font-size:22px">${brl(totE)}</b></p>
+      <p>🔴 Saídas<br><b class="neg" style="font-size:22px">${brl(totS)}</b></p>
+      <p>Saldo<br><b class="${valCls(saldo,1)}" style="font-size:22px">${brl(saldo)}</b></p></div></div></div>
+   <div class="card"><h3>Top centros de custo</h3>
+    ${centros.map(x=>`<p style="margin:10px 0 4px"><b>${esc(x.nome)}</b> <span class="${x.tipo==='receita'?'pos':'neg'}">${x.tipo==='receita'?'+':'−'} ${brl(x.v)}</span></p>
+     <div class="bar"><i style="width:${Math.round(x.v/maxC*100)}%;background:${x.tipo==='receita'?'linear-gradient(90deg,#0a7d42,#2fbf71)':'linear-gradient(90deg,#d71920,#ff6b6b)'}"></i></div>`).join('')||'<p class="mut">Sem lançamentos ainda.</p>'}</div></div>
+  <div class="card"><h3>Previsão — próximos 6 meses</h3>
+   <div class="cols">${meses.map(m=>`<div class="col"><div class="par">
+     <div class="b" title="Receber ${brl(m.r)}" style="height:${Math.max(2,m.r/maxM*120)}px;background:linear-gradient(180deg,#2fbf71,#0a7d42)"></div>
+     <div class="b" title="Pagar ${brl(m.pg)}" style="height:${Math.max(2,m.pg/maxM*120)}px;background:linear-gradient(180deg,#ff6b6b,#d71920)"></div></div>
+     <small>${m.rot}<br><span class="pos">${brl(m.r)}</span><br><span class="neg">${brl(m.pg)}</span></small></div>`).join('')}</div>
+   <div class="leg"><span>🟩 A receber</span><span>🟥 A pagar</span></div></div>
+  <div class="card"><h3>Total do dia</h3><input type="date" id="dia" value="${hoje()}" style="max-width:220px"><div id="diaOut" style="margin-top:10px"></div></div>`;
   const calc=()=>{const ls=dados.lancamentos.filter(l=>l.data===$('#dia').value);const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
    $('#diaOut').innerHTML=ls.length?`Entradas <b class="pos">${brl(e)}</b> · Saídas <b class="neg">${brl(s)}</b> · Total <b class="${valCls(e-s,1)}">${brl(e-s)}</b>`:'<span class="mut">Sem lançamentos neste dia.</span>';};
   $('#dia').onchange=calc;calc();
