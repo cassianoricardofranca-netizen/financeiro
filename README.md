@@ -1,47 +1,30 @@
 # Financeiro Campo Bom Futsal — acesso da diretoria
 
-App de consulta financeira da diretoria/conselho, publicado via GitHub Pages
-em `https://cecampobom2027.github.io/campobomfutsal/financeiro/`.
+App publicado via GitHub Pages em
+https://cassianoricardofranca-netizen.github.io/financeiro/
+(portaria separada em `/portaria/`, sem acesso ao financeiro).
 
-## Como funciona a segurança
+## Backend: Supabase Auth + RLS (desde 18/12/2026)
 
-GitHub Pages é **hospedagem estática**: não existe servidor nem banco de dados.
-Um "login" comum em página estática seria apenas cosmético — qualquer pessoa
-poderia ler os dados direto no repositório público.
+- Login individual por e-mail/senha (Supabase Auth), recuperação por e-mail,
+  troca de senha no app valendo em todos os aparelhos.
+- Dados no Postgres do projeto `ahvmbwxqckbhzclwjavg`; permissão aplicada no
+  servidor por Row Level Security, não só na tela.
+- Papéis: **presidente** (Cassiano, total + gerenciamento de usuários/permissões),
+  **admin** (Giomar, total financeiro) e **consulta** (somente leitura das telas
+  liberadas; sócios/patrocinadores só pelas views públicas, sem CPF/foto/WhatsApp/contato).
+- A chave no front é a publishable (pública por design); a segurança vem de
+  Auth + RLS. `service_role`/secret key nunca vai ao front nem ao repositório.
+- Lançamentos de presidente/admin salvam direto no servidor e sincronizam
+  entre aparelhos. Auditoria automática por trigger (`audit_log`).
+- O antigo `dados.enc.json` (pacote criptografado com senha compartilhada)
+  foi desativado; distribuição de acessos só com login individual.
 
-Por isso os dados financeiros **não estão em texto aberto** neste repositório:
+## Pendências de ativação
 
-- `dados.enc.json` guarda o financeiro **criptografado (AES-256-GCM)** com uma
-  chave de dados aleatória.
-- Para cada pessoa autorizada, essa chave fica "embrulhada" (criptografada)
-  com uma chave derivada da senha dela (PBKDF2-SHA256, 600 mil iterações).
-- Sem a senha de uma pessoa autorizada, o arquivo público é só texto cifrado.
-- Nenhuma senha, CPF, telefone ou chave Pix é publicada.
-
-Níveis: **acesso total** (Cassiano e Giomar) e **somente consulta**
-(diretoria/conselho/fiscal). A consulta é somente leitura na interface;
-como não há servidor, a proteção real é a criptografia acima.
-
-## Limitações (importante)
-
-- A senha inicial de consulta é compartilhada e fraca: quem souber dela e um
-  nome autorizado abre a consulta. Trocar a senha no app vale por aparelho.
-  Para revogar de verdade, é preciso gerar novo arquivo criptografado com
-  senhas novas e publicar de novo.
-- Lançamentos feitos no modo administrador ficam no aparelho até exportar o
-  `dados.enc.json` atualizado e publicar (commit) neste repositório.
-- Não há sincronização em tempo real nem trilha de auditoria de servidor.
-
-## Evolução recomendada
-
-Quando o clube quiser acesso simultâneo com edição ao vivo, migrar o backend
-para um serviço com autenticação e banco (ex.: Supabase com Row Level
-Security, ou Cloudflare Workers + D1), mantendo este front-end no GitHub
-Pages. Aí login, permissões e revogação passam a ser de servidor.
-
-## Atualizar os dados
-
-1. Cassiano/Giomar entra com acesso total, lança e clica em
-   "Exportar dados atualizados (criptografado)".
-2. O arquivo `dados.enc.json` exportado substitui o deste repositório
-   (commit na branch `main`). A página passa a mostrar os dados novos.
+1. Criar usuários Auth de Cassiano (presidente) e Giomar (admin) e rodar
+   `criar-usuarios-presidente-admin.sql` (pasta backend-migracao no workspace).
+2. Ativar MFA nos dois; rodar os testes de permissão via API antes de
+   convidar os 12 de consulta (convite individual, senha de cada um).
+3. Backup: export semanal pelo app + dump mensal (plano free sem backup automático;
+   projeto pausa após ~1 semana sem uso).
