@@ -291,9 +291,19 @@ function render(){
    dados.patrocinadores.push(p);gerar(p,+$('#npaParc').value||1,$('#npaData').value);salvar('Patrocinador cadastrado com parcelas.');};}
  }
  if(aba==='centros'){
-  c.innerHTML=`<div class="card"><h3>Centros de custo</h3><table><tr><th>Centro</th><th>Tipo</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr>
-   ${dados.centros.map(cc=>{const ls=dados.lancamentos.filter(l=>l.centro===cc.nome);const e=soma(ls.filter(l=>l.tipo==='entrada'),l=>l.valor),s=soma(ls.filter(l=>l.tipo==='saida'),l=>l.valor);
-    return `<tr><td><b>${esc(cc.nome)}</b></td><td>${cc.tipo}</td><td class="pos">${brl(e)}</td><td class="neg">${brl(s)}</td><td class="${valCls(e-s,1)}">${brl(e-s)}</td></tr>`}).join('')}</table></div>
+  const linha=cc=>{const ls=dados.lancamentos.filter(l=>l.centro===cc.nome);
+   const v=soma(ls,l=>l.valor);const cls=cc.tipo==='receita'?'pos':'neg';
+   return `<tr><td><b>${esc(cc.nome)}</b><div class="mut">${ls.length} lançamento(s)</div></td><td class="${cls}">${cc.tipo==='receita'?'+':'−'} ${brl(v)}</td></tr>`;};
+  const rec=dados.centros.filter(c=>c.tipo==='receita'),des=dados.centros.filter(c=>c.tipo==='despesa');
+  const totR=soma(dados.lancamentos.filter(l=>l.tipo==='entrada'),l=>l.valor);
+  const totD=soma(dados.lancamentos.filter(l=>l.tipo==='saida'),l=>l.valor);
+  c.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">
+   <div class="card"><h3 class="pos">Receitas</h3><table>${rec.map(linha).join('')||'<tr><td class="mut">Sem centros de receita.</td></tr>'}</table>
+    <p>Total receitas <b class="pos">${brl(totR)}</b></p></div>
+   <div class="card"><h3 class="neg">Despesas</h3><table>${des.map(linha).join('')||'<tr><td class="mut">Sem centros de despesa.</td></tr>'}</table>
+    <p>Total despesas <b class="neg">${brl(totD)}</b></p></div></div>
+   <div class="card kpi"><span>Saldo (receitas − despesas)</span><b class="${valCls(totR-totD,1)}">${brl(totR-totD)}</b>
+    <span>Receitas <b class="pos">${brl(totR)}</b> · Despesas <b class="neg">${brl(totD)}</b></span></div>
    ${admin()?`<div class="card"><h3>Novo centro de custo</h3><div class="row"><div><label>Nome</label><input id="ncNome"></div>
    <div><label>Tipo</label><select id="ncTipo"><option value="receita">Receita</option><option value="despesa">Despesa</option></select></div></div>
    <p><button id="ncAdd">Cadastrar centro</button></p></div>`:''}`;
