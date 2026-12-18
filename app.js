@@ -229,33 +229,66 @@ const aplicarTema=()=>{const escuro=localStorage.getItem('cecb-tema')==='escuro'
 $('#tema').onclick=()=>{localStorage.setItem('cecb-tema',document.body.classList.contains('dark')?'claro':'escuro');aplicarTema();};
 aplicarTema();
 $('#sino').onclick=()=>{aba='alertas';montarAbas();render();window.scrollTo({top:0,behavior:'smooth'});};
-function trocarSenha(){$('#senhaErr').textContent='';$('#novaSenha').value='';$('#novaSenha2').value='';
-  const d=$('#senhaDialog');if(d.showModal)d.showModal();else d.setAttribute('open','');$('#novaSenha').focus();}
-$('#senhaCancelar').onclick=()=>$('#senhaDialog').close();
+let senhaObrigatoria=false;
+function trocarSenha(obrigatoria=false){senhaObrigatoria=!!obrigatoria;
+  $('#senhaTitulo').textContent=senhaObrigatoria?'Defina sua senha para continuar':'Trocar senha';
+  $('#senhaCancelar').textContent=senhaObrigatoria?'Cancelar e sair':'Cancelar';
+  $('#senhaErr').textContent=senhaObrigatoria?'Por segurança, os dados só serão liberados depois que você definir a nova senha.':'';
+  $('#novaSenha').value='';$('#novaSenha2').value='';
+  const d=$('#senhaDialog');if(!d.open){if(d.showModal)d.showModal();else d.setAttribute('open','');}$('#novaSenha').focus();}
+async function cancelarSenhaObrigatoria(){
+  senhaObrigatoria=false;$('#senhaDialog').close();
+  try{await sbFetch('/auth/v1/logout',{method:'POST'})}catch(e){}
+  sbSession=null;usuario=null;dados=null;limparSessao();
+  $('#app').classList.add('hide');$('#login').classList.remove('hide');document.body.classList.remove('logado');
+  $('#loginErr').textContent='Definição de senha cancelada. Peça um novo link para entrar.';}
+$('#senhaCancelar').onclick=()=>{if(senhaObrigatoria)cancelarSenhaObrigatoria();else $('#senhaDialog').close();};
+$('#senhaDialog').addEventListener('cancel',ev=>{if(senhaObrigatoria){ev.preventDefault();cancelarSenhaObrigatoria();}});
 $('#senhaForm').onsubmit=async ev=>{
   ev.preventDefault();const nova=$('#novaSenha').value;
   if(nova.length<12){$('#senhaErr').textContent='Senha muito curta (mínimo 12 caracteres).';return;}
   if(nova!==$('#novaSenha2').value){$('#senhaErr').textContent='As senhas não conferem.';return;}
   $('#senhaSalvar').disabled=true;
-  try{await sbFetch('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:nova})});
-    $('#senhaDialog').close();alert('Senha alterada no servidor. Vale em todos os aparelhos.');}
-  catch(e){$('#senhaErr').textContent='Não foi possível trocar a senha: '+e.message;}
+  let senhaDefinida=false;
+  try{await sbFetch('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:nova})});senhaDefinida=true;
+    const obrigatoria=senhaObrigatoria;senhaObrigatoria=false;$('#senhaDialog').close();
+    if(obrigatoria){guardarSessao();await entrarComSessao();}
+    else alert('Senha alterada no servidor. Vale em todos os aparelhos.');}
+  catch(e){
+    if(senhaDefinida&&e.message){
+      $('#loginErr').textContent='Senha definida, mas não foi possível liberar o acesso: '+e.message+' Entre normalmente com a nova senha.';
+      sbSession=null;limparSessao();$('#senhaDialog').close();senhaObrigatoria=false;
+    }else $('#senhaErr').textContent='Não foi possível trocar a senha: '+e.message;}
   finally{$('#senhaSalvar').disabled=false;}
 };
 $('#trocarSenha').onclick=()=>trocarSenha();
-// restaura sessão / trata link de convite-recuperação (#access_token=...)
+// restaura sessão / trata link de convite-recuperação (#access_token=...&type=recovery|invite)
 (async()=>{
   try{
     const h=new URLSearchParams(location.hash.slice(1));
-    if(h.get('access_token')){sbSession={access_token:h.get('access_token'),refresh_token:h.get('refresh_token')};
-      guardarSessao();history.replaceState(null,'',location.pathname);
-      await entrarComSessao();setTimeout(()=>trocarSenha(),400);return;}
+    if(h.get('error')||h.get('error_description')){
+      history.replaceState(null,'',location.pathname);
+      $('#loginErr').textContent='Link inválido ou expirado. Peça um novo link de recuperação.';
+      return;
+    }
+    if(h.get('access_token')){
+      const tipo=(h.get('type')||'').toLowerCase();
+      sbSession={access_token:h.get('access_token'),refresh_token:h.get('refresh_token')};
+      history.replaceState(null,'',location.pathname);
+      if(['recovery','invite','signup'].includes(tipo)){
+        // NÃO carrega dados nem salva a sessão antes da nova senha.
+        limparSessao();usuario=null;dados=null;
+        $('#app').classList.add('hide');$('#login').classList.remove('hide');document.body.classList.remove('logado');
+        $('#loginErr').textContent='Link validado. Defina sua nova senha para liberar o acesso.';
+        trocarSenha(true);return;
+      }
+      guardarSessao();await entrarComSessao();return;
+    }
     const salvo=localStorage.getItem('cecb-sb-session')||sessionStorage.getItem('cecb-sb-session');
     if(salvo){sbSession=JSON.parse(salvo);manterLogado=!!sbSession._manter;if(manterLogado&&(!sbSession._expira||Date.now()>sbSession._expira)){limparSessao();sbSession=null;throw new Error('sessao-expirada');}
       try{await entrarComSessao();return;}catch(e){if(await sbRefresh())await entrarComSessao();}}
   }catch(e){/* fica na tela de login */}
 })();
-
 const ABAS=[['resumo','📊 Resumo'],['alertas','🔔 Alertas'],['lanc','🧾 Lançamento'],['prev','📅 Previsão'],['jogos','⚽ Jogos / Check-in'],['socios','👥 Sócios'],['patr','🤝 Patrocinadores'],['centros','🎯 Centros de custo'],['relat','📈 Relatórios'],['ferr','🧰 Ferramentas']];
 let filtroCota='';let calMes=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date()), calDia=null, filtroCentro='', filtroTipo='';
 let resumoPeriodo='semana', resumoIni='', resumoFim='';
