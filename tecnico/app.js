@@ -8,10 +8,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const dt=v=>v?new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
-const SCREENS=[['inicio','Início','⌂',null],['partida','Partida','⚽','tecnico_partida'],
+const SCREENS=[['resumo','Resumo','📊',null],['partida','Partida','⚽','tecnico_partida'],
  ['elenco','Elenco','👥','tecnico_elenco'],['comissao','Comissão','🧑‍🏫','tecnico_comissao'],
  ['acordos','Acordos','🤝','tecnico_acordos'],['custos','Custos','🧾','tecnico_custos'],
- ['resumo','Resumo','📊','tecnico_resumo'],['admin','Presidente','👑','tecnico_admin']];
+ ['admin','Presidente','👑','tecnico_admin']];
 const STAFF_CATS={treinador:'Treinador',auxiliar_tecnico:'Auxiliar técnico',
  preparador_fisico:'Preparador físico',fisioterapeuta:'Fisioterapeuta',medico:'Médico',
  massagista:'Massagista',roupeiro:'Roupeiro',analista_desempenho:'Analista de desempenho',
@@ -91,6 +91,7 @@ async function boot(){
   perms={};rows.forEach(r=>perms[r.screen]=r);
   $('#login').hidden=true;$('#app').hidden=false;$('#btnLogout').hidden=false;
   $('#who').textContent=profile.display_name+' · '+profile.role;
+  const sw=$('#sideWho');if(sw)sw.textContent=profile.display_name+' · '+profile.role;
   $$('.onlyPrivate').forEach(e=>e.hidden=!isPrivate());
   buildNav();await load();
 }
@@ -101,7 +102,7 @@ function buildNav(){
     if(id==='admin'&&profile.role!=='presidente')return;
     const b=document.createElement('button');
     b.innerHTML='<i>'+icon+'</i>'+esc(label);b.dataset.tab=id;
-    if(id==='inicio')b.classList.add('on');
+    if(id==='resumo')b.classList.add('on');
     b.onclick=()=>showTab(id);nav.appendChild(b);
   });
 }
@@ -144,6 +145,7 @@ async function load(){
       data.costs=await api('/rest/v1/player_costs?select=*,players(full_name)&order=cost_date.desc').catch(()=>[]);
       renderCosts();
     }
+    $('#summaryCard').hidden=!can('tecnico_resumo');
     if(can('tecnico_resumo')){
       data.summary=await api('/rest/v1/squad_cost_summary?select=*').catch(()=>[]);
       $('#summary').innerHTML=data.summary.length?data.summary.map(s=>
@@ -174,7 +176,7 @@ function renderHome(){
     .sort((a,b)=>String(a.match_at||'9999').localeCompare(String(b.match_at||'9999')))[0];
   $('#nextMatch').innerHTML=next?`<div class="listItem on"><div><b>Campo Bom × ${esc(next.opponent)}</b>
     <div class="mut">${dt(next.match_at)} · ${esc(next.venue||'local a definir')} · ${esc(next.competition||'')}</div></div>
-    <button class="small" onclick="openMatch('${next.id}');showTab('partida')">Abrir</button></div>`
+    <button class="small" data-action="open-match" data-id="${next.id}" data-goto="partida">Abrir</button></div>`
     :'<div class="empty">Nenhuma partida cadastrada. Crie na tela Partida.</div>';
   const alerts=[];
   const today=new Date();today.setHours(0,0,0,0);
@@ -204,8 +206,8 @@ function renderPlayers(){
     ${p.dominant_foot?'<span class="tag">Pé '+esc(p.dominant_foot)+'</span>':''}
     ${p.fgfs_id?'<span class="tag">FGFS '+esc(p.fgfs_id)+'</span>':''}
     ${p.cbfs_id?'<span class="tag">CBFS '+esc(p.cbfs_id)+'</span>':''}</div>
-    ${can('tecnico_elenco',true)?`<div class="btnRow" style="margin-top:8px">
-      <select onchange="setPlayerStatus('${p.id}',this.value)" aria-label="Status">
+    ${can('tecnico_elenco',true)?`<div class="btnRow mt8">
+      <select data-action="player-status" data-id="${p.id}" aria-label="Status">
       ${['ativo','lesionado','suspenso','inativo'].map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}
       </select></div>`:''}
     </div></div>`).join('')
@@ -237,8 +239,8 @@ function renderStaff(){
     ${s.federation_id?'<span class="tag">Federação '+esc(s.federation_id)+'</span>':''}
     ${s.course_name?'<span class="tag">'+esc(s.course_name)+'</span>':''}
     ${s.whatsapp?'<span class="tag">'+esc(s.whatsapp)+'</span>':''}</div>
-    ${can('tecnico_comissao',true)?`<div class="btnRow" style="margin-top:8px">
-      <button class="small ghost" onclick="editStaff('${s.id}')">Editar</button></div>`:''}
+    ${can('tecnico_comissao',true)?`<div class="btnRow mt8">
+      <button class="small ghost" data-action="edit-staff" data-id="${s.id}">Editar</button></div>`:''}
     </div></div>`).join('')
     :'<div class="empty">Nenhum integrante cadastrado. Cadastre treinador, auxiliar, preparador, fisioterapeuta, médico, massagista e roupeiro.</div>';
 }
@@ -289,7 +291,7 @@ let live={period:1,seconds:1200,running:false,timer:null,minutes:{},onSince:{}};
 
 function renderMatches(){
   $('#matches').innerHTML=data.matches.length?data.matches.map(m=>
-    `<button class="listItem ${cur&&cur.id===m.id?'on':''}" onclick="openMatch('${m.id}')">
+    `<button class="listItem ${cur&&cur.id===m.id?'on':''}" data-action="open-match" data-id="${m.id}">
      <span><b>Campo Bom × ${esc(m.opponent)}</b><br><span class="mut">${dt(m.match_at)} ·
      ${esc(m.venue||'local a definir')} · ${esc(m.competition||'')}</span></span>
      <span class="badge">${esc(m.status.replaceAll('_',' '))}</span></button>`).join('')
@@ -306,7 +308,7 @@ window.openMatch=async id=>{
     concentração ${dt(cur.concentration_at)}</div>
     ${cur.game_plan?'<p><b>Plano:</b> '+esc(cur.game_plan)+'</p>':''}
     ${cur.opponent_notes?'<p class="mut"><b>Adversário:</b> '+esc(cur.opponent_notes)+'</p>':''}
-    </div><button class="small ghost" onclick="editMatch()">Editar</button></div>`;
+    </div><button class="small ghost" data-action="edit-match">Editar</button></div>`;
   $('#formation').value=FORMATIONS[cur.formation]?cur.formation:'3-1';
   try{
     [callups,matchStaff,lineups,plays,events]=await Promise.all([
@@ -350,17 +352,17 @@ function renderCallup(){
     const c=callups.find(x=>x.player_id===p.id);
     const sel=c&&['convocado','confirmado','duvida'].includes(c.status);
     return `<div class="pick ${sel?'sel':''} ${p.status!=='ativo'?'out':''}">
-      <button class="dot" style="border:0;cursor:pointer" onclick="toggleCallup('${p.id}')"
+      <button class="dot" data-action="toggle-callup" data-id="${p.id}"
         title="Convocar/remover">${shirtNum(p.id)||initials(p.full_name)}</button>
-      <span onclick="toggleCallup('${p.id}')" style="cursor:pointer;flex:1">${esc(p.nickname||p.full_name)}
+      <span class="pickName" data-action="toggle-callup" data-id="${p.id}">${esc(p.nickname||p.full_name)}
       <small>${esc(p.position||'')} · ${esc(p.status)}${c&&c.status==='duvida'?' · dúvida':''}</small></span>
-      ${sel?`<button class="cap" title="Capitão" onclick="setCaptain('${p.id}')">${c.is_captain?'★':'☆'}</button>`:''}
+      ${sel?`<button class="cap" title="Capitão" data-action="captain" data-id="${p.id}">${c.is_captain?'★':'☆'}</button>`:''}
     </div>`};
   $('#callupGk').innerHTML=pool.filter(isGk).map(pick).join('')||'<div class="empty">Sem goleiros no elenco desta equipe.</div>';
   $('#callupField').innerHTML=pool.filter(p=>!isGk(p)).map(pick).join('')||'<div class="empty">Sem jogadores de linha.</div>';
   $('#callupStaff').innerHTML=data.staff.filter(s=>s.status==='ativo').map(s=>{
     const sel=matchStaff.some(x=>x.staff_id===s.id);
-    return `<button class="pick ${sel?'sel':''}" onclick="toggleMatchStaff('${s.id}')">
+    return `<button class="pick ${sel?'sel':''}" data-action="toggle-staff" data-id="${s.id}">
       <span class="dot">${initials(s.full_name)}</span>
       <span>${esc(s.nickname||s.full_name)}<small>${esc(STAFF_CATS[s.category]||s.category)}</small></span></button>`}).join('')
     ||'<div class="empty">Cadastre a comissão na tela Comissão.</div>';
@@ -505,7 +507,7 @@ function renderCourt(){
 function dragify(el,onMove,onTap){
   el.addEventListener('pointerdown',e=>{
     if(court.tool!=='move')return;
-    e.preventDefault();el.setPointerCapture(e.pointerId);
+    e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch{}
     const wrap=$('#courtWrap'),r=wrap.getBoundingClientRect();
     let moved=false;
     const move=ev=>{
@@ -533,7 +535,7 @@ function renderBench(){
   const bench=calledIds().filter(id=>!on.includes(id));
   el.innerHTML=bench.length?bench.map(id=>{const p=playerById(id);if(!p)return'';
     return `<button class="pick ${court.armed&&court.armed.type==='bench'&&court.armed.player_id===id?'armed':''}"
-      onclick="tapBench('${id}')"><span class="dot">${esc(String(shirtNum(id)||initials(p.full_name)))}</span>
+      data-action="tap-bench" data-id="${id}"><span class="dot">${esc(String(shirtNum(id)||initials(p.full_name)))}</span>
       <span>${esc(p.nickname||p.full_name)}<small>${esc(p.position||'')}</small></span></button>`}).join('')
     :'<p class="mut">Banco vazio — convoque mais jogadores ou todos estão em quadra.</p>';
 }
@@ -612,7 +614,7 @@ function initDrawing(){
   const pos=e=>{const r=c.getBoundingClientRect();
     return fromScreen((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100)};
   c.addEventListener('pointerdown',e=>{
-    if(court.tool==='move')return;e.preventDefault();c.setPointerCapture(e.pointerId);
+    if(court.tool==='move')return;e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch{}
     court.current={color:$('#drawColor').value,arrow:court.tool==='arrow',points:[pos(e)]};
   });
   c.addEventListener('pointermove',e=>{if(court.current){court.current.points.push(pos(e));drawStrokes()}});
@@ -719,7 +721,7 @@ async function loadAdmin(){
             ${['admin','futebol','comissao','consulta','presidente'].map(r=>
               `<option ${r===u.role?'selected':''}>${r}</option>`).join('')}
           </select>
-          <label class="check" style="margin:0"><input type="checkbox" id="active-${u.user_id}"
+          <label class="check checkInline"><input type="checkbox" id="active-${u.user_id}"
             ${u.active?'checked':''} ${u.role==='presidente'?'disabled':''}> Ativo</label>
         </div></div>
         <div class="permGrid">${ADMIN_SCREENS.map(([screen,label])=>{
@@ -729,7 +731,7 @@ async function loadAdmin(){
             <label><input type="checkbox" id="e-${u.user_id}-${screen}" ${p.can_edit?'checked':''}> Editar</label>
           </div>`}).join('')}</div>
         ${u.role==='presidente'?'<p class="mut">Presidente: acesso total, não editável aqui.</p>'
-          :`<button class="small" style="margin-top:10px" onclick="saveAdminUser('${u.user_id}')">Salvar liberações</button>`}
+          :`<button class="small mt10" data-action="save-admin" data-id="${u.user_id}">Salvar liberações</button>`}
       </div>`}).join('');
   }catch(e){$('#adminUsers').innerHTML='<div class="empty">Erro: '+esc(e.message)+'</div>'}
 }
@@ -751,10 +753,34 @@ window.saveAdminUser=async uid=>{
 
 /* ---------- formulários e ações ---------- */
 const fd=f=>Object.fromEntries([...new FormData(f).entries()].map(([k,v])=>[k,v===''?null:v]));
+function initActions(){
+  document.addEventListener('click',e=>{
+    const el=e.target.closest('[data-action]');if(!el)return;
+    const{id,action,goto,target}=el.dataset;
+    if(action==='open-match'){if(goto)showTab(goto);openMatch(id)}
+    else if(action==='edit-staff')editStaff(id);
+    else if(action==='edit-match')editMatch();
+    else if(action==='toggle-callup')toggleCallup(id);
+    else if(action==='captain')setCaptain(id);
+    else if(action==='toggle-staff')toggleMatchStaff(id);
+    else if(action==='tap-bench')tapBench(id);
+    else if(action==='save-admin')saveAdminUser(id);
+    else if(action==='open-details'){const d=document.getElementById(target);
+      if(d){d.open=true;d.scrollIntoView({behavior:'smooth'})}}
+  });
+  document.addEventListener('change',e=>{
+    const el=e.target.closest('[data-action="player-status"]');
+    if(el)setPlayerStatus(el.dataset.id,el.value);
+  });
+}
+let inited=false;
 function init(){
+  if(inited)return;inited=true;
+  initActions();
   if(localStorage.getItem('tecnico-tema')==='dark')document.body.classList.add('dark');
-  $('#tema').onclick=()=>{document.body.classList.toggle('dark');
+  const toggleTema=()=>{document.body.classList.toggle('dark');
     localStorage.setItem('tecnico-tema',document.body.classList.contains('dark')?'dark':'light')};
+  $('#tema').onclick=toggleTema;const st=$('#sideTema');if(st)st.onclick=toggleTema;
   $('#formLogin').onsubmit=async e=>{
     e.preventDefault();$('#loginMsg').textContent='Entrando…';
     try{
@@ -764,10 +790,11 @@ function init(){
       $('#loginMsg').textContent='';await boot();
     }catch(err){$('#loginMsg').textContent=err.message}
   };
-  $('#btnLogout').onclick=async()=>{
+  const doLogout=async()=>{
     try{await api('/auth/v1/logout',{method:'POST'})}catch{}
     storeSession(null);location.reload();
   };
+  $('#btnLogout').onclick=doLogout;const sl=$('#sideLogout');if(sl)sl.onclick=doLogout;
   $('#search').oninput=renderPlayers;$('#filterSquad').onchange=renderPlayers;
   $('#staffCategory').innerHTML=Object.entries(STAFF_CATS)
     .map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
@@ -924,7 +951,7 @@ function init(){
     window.open('https://wa.me/?text='+encodeURIComponent(callupText()),'_blank');
   };
   $('#btnPrint').onclick=()=>{
-    $('#printSheet').innerHTML='<h1>Convocação — Campo Bom Futsal</h1><pre style="white-space:pre-wrap;font:inherit">'+
+    $('#printSheet').innerHTML='<h1>Convocação — Campo Bom Futsal</h1><pre class="printPre">'+
       esc(callupText())+'</pre><h2>Quinteto inicial ('+esc($('#formation').value)+')</h2><table>'+
       court.slots.map(s=>{const p=playerById(s.player_id);
         return '<tr><td>'+esc(s.role)+'</td><td>'+esc(p?p.full_name:'')+'</td><td>'+
