@@ -306,3 +306,12 @@ body.dark .fmDepthNames span{background:#24104d;color:#fff}
 .scoutPlayer.on{background:linear-gradient(135deg,var(--fm),var(--fm2));color:#fff}
 .kpi{border-top:4px solid var(--fm3)}
 @media(max-width:700px){.fmReport{grid-template-columns:1fr}.fmDepthRow{grid-template-columns:1fr auto}.fmDepthNames{grid-column:1/-1}.fmBars{grid-template-columns:1fr}}
+
+/* PWA install bar */
+#installBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0a1f44;color:#fff;border-bottom:3px solid #d71920}
+#installBar[hidden]{display:none}
+#installBar img{width:44px;height:44px;border-radius:10px}
+#installBar div{flex:1;display:flex;flex-direction:column;min-width:0}
+#installBar span{font-size:.85em;opacity:.85}
+#installBtn{background:#d71920;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700;min-height:48px;cursor:pointer}
+#installDismiss{background:transparent;color:#fff;border:0;font-size:18px;min-width:44px;min-height:48px;cursor:pointer}
