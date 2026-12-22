@@ -22,6 +22,24 @@ const STATUS_LABEL={ativo:'Ativo',lesionado:'Lesionado',suspenso:'Suspenso',inat
 const ROLE_LABEL={presidente:'Presidente',admin:'Admin',futebol:'Futebol',comissao:'Comissão',consulta:'Consulta'};
 const MATCH_STATUS={agendado:'Agendado',convocacao_aberta:'Convocação aberta',convocacao_fechada:'Convocação fechada',em_jogo:'Em jogo',encerrado:'Encerrado',cancelado:'Cancelado'};
 const COST_KIND={transporte:'Transporte',alimentacao:'Alimentação',exame:'Exame',material:'Material',outro:'Outro'};
+
+/* ícones exclusivos por posição — SVG próprio, usados na quadra, banco, convocação e elenco */
+const POS_META={
+ 'Goleiro':{cls:'pos-goleiro',label:'Goleiro',svg:'<path d="M7 21V11a2.2 2.2 0 0 1 4.4 0V6.5a2.2 2.2 0 0 1 4.4 0V11a2.2 2.2 0 0 1 4.4 0v4.2c0 3.4-2.6 5.8-6.2 5.8H12c-2.8 0-5-1.6-5-4z"/><circle cx="12" cy="15.6" r="2.3"/>'},
+ 'Goleiro-linha':{cls:'pos-goleiro',label:'Goleiro-linha',svg:'<path d="M5 20V12a2 2 0 0 1 4 0V7.5a2 2 0 0 1 4 0V12a2 2 0 0 1 4 0v3.6c0 2.8-2.2 4.4-5 4.4h-2c-2.4 0-5-.8-5-3z"/><path d="M16.5 13.5 20 10M20 13.8V10h-3.8"/>'},
+ 'Fixo':{cls:'pos-fixo',label:'Fixo',svg:'<path d="M4 20V6l8-2.4L20 6v14"/><path d="M4 11h16M4 15.5h16M9 8.2v2.8M15 8.2v2.8M12 11v4.5M8.5 15.5V20M15.5 15.5V20"/>'},
+ 'Ala':{cls:'pos-ala',label:'Ala',svg:'<path d="M20 4c-6 .6-11 4.4-13.4 10.2L4 20l5.8-2.6C15.6 15 19.4 10 20 4z"/><path d="M6.6 14.2C9 10.6 12.4 7.8 16.4 6.2M3 15.5h4M5.5 11h3.4"/>'},
+ 'Ala E':{cls:'pos-ala',label:'Ala esquerda',svg:'<path d="M20 4c-6 .6-11 4.4-13.4 10.2L4 20l5.8-2.6C15.6 15 19.4 10 20 4z"/><path d="M6.6 14.2C9 10.6 12.4 7.8 16.4 6.2M3 15.5h4M5.5 11h3.4"/>'},
+ 'Ala D':{cls:'pos-ala pos-ala-d',label:'Ala direita',svg:'<path d="M20 4c-6 .6-11 4.4-13.4 10.2L4 20l5.8-2.6C15.6 15 19.4 10 20 4z"/><path d="M6.6 14.2C9 10.6 12.4 7.8 16.4 6.2M3 15.5h4M5.5 11h3.4"/>'},
+ 'Pivô':{cls:'pos-pivo',label:'Pivô',svg:'<circle cx="12" cy="10" r="6.4"/><circle cx="12" cy="10" r="2.6"/><path d="M12 3.6V1.8M12 18.4V21M5.6 10H3.4M20.6 10h-2.2M8 20.6h8"/>'},
+ 'Universal':{cls:'pos-universal',label:'Universal',svg:'<path d="M12 3v18M3 12h18"/><path d="M8.6 6.2 12 3l3.4 3.2M8.6 17.8 12 21l3.4-3.2M6.2 8.6 3 12l3.2 3.4M17.8 8.6 21 12l-3.2 3.4"/><circle cx="12" cy="12" r="2.2"/>'},
+ '':{cls:'pos-sem',label:'Sem posição',svg:'<circle cx="12" cy="12" r="8.6" stroke-dasharray="3.4 3"/><path d="M9.6 9.4a2.6 2.6 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 2"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>'}};
+const posMeta=pos=>POS_META[pos]||POS_META[''];
+const posIcon=(pos,extra='')=>{const m=posMeta(pos);
+  return `<span class="posIcon ${m.cls} ${extra}" title="${esc(m.label)}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></span>`};
+const rolePos=role=>({'GOL':'Goleiro','G-LINHA':'Goleiro-linha','FIX':'Fixo','ALA':'Ala','ALA E':'Ala E','ALA D':'Ala D','PIV':'Pivô'}[role]||'');
+const isInactive=p=>p&&p.status==='inativo';
+
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const SCREENS=[['resumo','Resumo','📊',null],['partida','Partida','⚽','tecnico_partida'],
  ['elenco','Elenco','👥','tecnico_elenco'],['comissao','Comissão','🧑‍🏫','tecnico_comissao'],
@@ -143,7 +161,7 @@ async function load(){
     $('#filterSquad').innerHTML='<option value="">Todas</option>'+
       squads.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
     $$('.squadSelect').forEach(e=>e.innerHTML=squads.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(''));
-    $$('.playerSelect').forEach(e=>e.innerHTML=players.map(p=>`<option value="${p.id}">${esc(titleName(p.full_name))}${p.nickname?' ('+esc(displayNick(p.nickname))+')':''}</option>`).join(''));
+    $$('.playerSelect').forEach(e=>e.innerHTML=players.filter(p=>!isInactive(p)).map(p=>`<option value="${p.id}">${esc(titleName(p.full_name))}${p.nickname?' ('+esc(displayNick(p.nickname))+')':''}</option>`).join(''));
     const ps=$('#playerSquads');if(ps){const checked=new Set([...ps.querySelectorAll('input:checked')].map(x=>x.value));
       ps.innerHTML=squads.map(s=>`<label class="check"><input type="checkbox" name="squad_ids" value="${s.id}" ${checked.has(s.id)?'checked':''}> ${esc(s.name)}</label>`).join('')||'<span class="mut">Sem equipes cadastradas.</span>'}
     renderPlayers();
@@ -183,10 +201,11 @@ const staffById=id=>data.staff.find(s=>s.id===id);
 const isGk=p=>p&&(p.position==='Goleiro');
 
 function renderHome(){
-  const gks=data.players.filter(isGk).length;
-  $('#heroTitle').textContent=data.players.length?data.players.length+' atletas no elenco':'Campo Bom Futsal';
+  const activePlayers=data.players.filter(p=>!isInactive(p));
+  const gks=activePlayers.filter(isGk).length;
+  $('#heroTitle').textContent=activePlayers.length?activePlayers.length+' atletas ativos no elenco':'Campo Bom Futsal';
   $('#heroSub').textContent=(data.season?'Temporada '+data.season.year+' · ':'')+'Adulto + Sub-20 · base forte, futuro garantido';
-  const k=[['Jogadores',data.players.length],['Goleiros',gks],['Comissão',data.staff.length],['Partidas',data.matches.length]];
+  const k=[['Jogadores ativos',activePlayers.length],['Goleiros',gks],['Comissão ativa',data.staff.filter(s=>s.status!=='inativo').length],['Partidas',data.matches.length]];
   if(can('tecnico_acordos'))k.push(['Acordos ativos',data.agreements.filter(a=>a.status==='ativo').length]);
   $('#kpis').innerHTML=k.map(([l,v])=>`<div class="card kpi"><span>${l}</span><b>${v}</b></div>`).join('');
   const next=data.matches.filter(m=>m.status!=='encerrado'&&m.status!=='cancelado')
@@ -204,7 +223,7 @@ function renderHome(){
   }});
   const hurt=data.players.filter(p=>p.status==='lesionado');
   if(hurt.length)alerts.push('🩺 Lesionados: '+hurt.map(p=>esc(displayNick(p.nickname)||titleName(p.full_name))).join(', '));
-  if(gks<2&&data.players.length)alerts.push('🧤 Elenco com menos de 2 goleiros cadastrados.');
+  if(gks<2&&activePlayers.length)alerts.push('🧤 Elenco com menos de 2 goleiros cadastrados.');
   $('#alerts').innerHTML=alerts.length?alerts.map(a=>'<div class="listItem">'+a+'</div>').join('')
     :'<p class="mut">Nenhum aviso no momento.</p>';
 }
@@ -233,7 +252,7 @@ function renderPlayers(){
     const miss=playerPending(p);
     return (!sq||data.links.some(l=>l.player_id===p.id&&l.squad_id===sq))&&
     (!posF||(posF==='__sem'?!p.position:p.position===posF))&&
-    (!stF||p.status===stF)&&
+    (stF==='__ativos'?!isInactive(p):!stF||p.status===stF)&&
     (elencoFilter!=='pendencias'||miss.length)&&
     (elencoFilter!=='completos'||!miss.length)&&
     (elencoFilter!=='semequipe'||!data.links.some(l=>l.player_id===p.id))&&
@@ -244,9 +263,9 @@ function renderPlayers(){
   else if(sort==='pendencias')list.sort((a,b)=>playerPending(b).length-playerPending(a).length||byName(a,b));
   else list.sort((a,b)=>((POS_ORDER.indexOf(a.position)+1||99)-(POS_ORDER.indexOf(b.position)+1||99))||byName(a,b));
   const cnt=$('#elencoCount');
-  if(cnt)cnt.textContent=list.length===data.players.length?
-    data.players.length+' jogador(es) no elenco.':
-    'Mostrando '+list.length+' de '+data.players.length+' jogador(es).';
+  const inactiveCount=data.players.filter(isInactive).length;
+  if(cnt)cnt.textContent='Mostrando '+list.length+' de '+data.players.length+' jogador(es).'+
+    (stF==='__ativos'&&inactiveCount?' '+inactiveCount+' inativo(s) oculto(s) — use o filtro Status para ver.':'');
   const canEdit=can('tecnico_elenco',true);
   const card=p=>{
     const miss=playerPending(p);
@@ -255,7 +274,7 @@ function renderPlayers(){
     <div class="avatar">${esc(initials(p.full_name))}${shirtNum(p.id)?'<span class="num">#'+shirtNum(p.id)+'</span>':''}</div>
     <div class="main"><h3>${esc(titleName(p.full_name))}${p.nickname?' <span class="mut">“'+esc(displayNick(p.nickname))+'”</span>':''}</h3>
     <span class="badge ${p.status==='ativo'?'ok':p.status==='lesionado'?'red':'warn'}">${esc(STATUS_LABEL[p.status]||cap(p.status))}</span>
-    <div class="tags"><span class="tag ${p.position?'':'pendingTag'}">${esc(p.position||'Sem posição')}</span>
+    <div class="tags"><span class="tag posTag ${p.position?'':'pendingTag'}">${posIcon(p.position||'','mini')}${esc(p.position||'Sem posição')}</span>
     <span class="tag ${squadNames(p.id)?'':'pendingTag'}">${esc(squadNames(p.id)||'Sem equipe')}</span>
     ${p.dominant_foot?'<span class="tag">Pé '+esc(p.dominant_foot)+'</span>':''}
     ${p.fgfs_id?'<span class="tag">FGFS '+esc(p.fgfs_id)+'</span>':''}
@@ -281,8 +300,7 @@ function renderPlayers(){
   if(sort==='posicao'){
     $('#players').innerHTML=[...POS_ORDER,''].map(pos=>{
       const g=list.filter(p=>(p.position||'')===pos);if(!g.length)return'';
-      const icon={Goleiro:'🧤',Fixo:'🛡️',Ala:'⚡',Pivô:'🎯',Universal:'🔄','':'❓'}[pos];
-      return `<h3 class="groupTitle">${icon} ${pos||'Sem posição'} <span class="badge">${g.length}</span></h3>
+      return `<h3 class="groupTitle">${posIcon(pos)} ${pos||'Sem posição'} <span class="badge">${g.length}</span></h3>
         <div class="cards">${g.map(card).join('')}</div>`}).join('');
   }else{
     $('#players').innerHTML='<div class="cards">'+list.map(card).join('')+'</div>';
@@ -373,7 +391,12 @@ function docTag(s){
 }
 function renderStaff(){
   const el=$('#staffList');if(!el)return;
-  el.innerHTML=data.staff.length?data.staff.map(s=>`<div class="playerCard">
+  const stF=(($('#staffStatusFilter')||{}).value)||'__ativos';
+  const list=data.staff.filter(s=>stF==='__ativos'?s.status!=='inativo':!stF||s.status===stF);
+  const cnt=$('#staffCount');
+  if(cnt)cnt.textContent=data.staff.length?'Mostrando '+list.length+' de '+data.staff.length+' integrante(s).'+
+    (stF==='__ativos'&&data.staff.some(s=>s.status==='inativo')?' Inativos ocultos — use o filtro Status para ver.':''):'';
+  el.innerHTML=list.length?list.map(s=>`<div class="playerCard">
     <div class="avatar">${esc(initials(s.full_name))}</div>
     <div><h3>${esc(titleName(s.full_name))}${s.nickname?' <span class="mut">“'+esc(s.nickname)+'”</span>':''}</h3>
     <span class="badge ${s.status==='ativo'?'ok':'warn'}">${esc(STAFF_CATS[s.category]||s.category)}</span>
@@ -384,7 +407,8 @@ function renderStaff(){
     ${can('tecnico_comissao',true)?`<div class="btnRow mt8">
       <button class="small ghost" data-action="edit-staff" data-id="${s.id}">Editar</button></div>`:''}
     </div></div>`).join('')
-    :'<div class="empty">Nenhum integrante cadastrado. Cadastre treinador, auxiliar, preparador, fisioterapeuta, médico, massagista e roupeiro.</div>';
+    :(data.staff.length?'<div class="empty">Nenhum integrante com esse filtro de status.</div>'
+      :'<div class="empty">Nenhum integrante cadastrado. Cadastre treinador, auxiliar, preparador, fisioterapeuta, médico, massagista e roupeiro.</div>');
 }
 function staffDocFields(cat){
   const d=STAFF_DOCS[cat]||STAFF_DOCS.outro;
@@ -494,6 +518,7 @@ function renderCallup(){
   const linked=p=>data.links.some(l=>l.player_id===p.id&&l.squad_id===cur.squad_id);
   const noSquad=p=>!data.links.some(l=>l.player_id===p.id);
   const pool=data.players.filter(p=>(showAll||!cur.squad_id||linked(p)||noSquad(p)||calledIds().includes(p.id))&&
+    (callupFilter==='inativos'||!isInactive(p)||calledIds().includes(p.id))&&
     (!q||(p.full_name+' '+(p.nickname||'')).toLowerCase().includes(q)));
   const calledSet=new Set(calledIds());
   const chipPool=pool.filter(p=>{
@@ -503,10 +528,13 @@ function renderCallup(){
     if(callupFilter==='goleiros')return isGk(p)||(c&&c.is_goalkeeper&&called);
     if(callupFilter==='linha')return (p.position&&!isGk(p))||(c&&!c.is_goalkeeper&&called);
     if(callupFilter==='semposicao')return !p.position;
+    if(callupFilter==='inativos')return isInactive(p);
     return true});
   const hiddenCount=data.players.length-data.players.filter(p=>!cur.squad_id||linked(p)||noSquad(p)||calledIds().includes(p.id)).length;
   const noPos=pool.filter(p=>!p.position).length;
+  const inactiveHidden=callupFilter==='inativos'?0:data.players.filter(p=>isInactive(p)&&!calledIds().includes(p.id)).length;
   $('#callupHint').innerHTML=
+    (inactiveHidden?'<p class="mut">'+inactiveHidden+' jogador(es) inativo(s) oculto(s) — use o filtro “Inativos” para ver.</p>':'')+
     (noSquadCount()?'<p class="badge warn">'+noSquadCount()+' jogador(es) sem equipe no cadastro estão visíveis aqui para convocar. Use ✎ para preencher equipe/posição.</p>':'')+
     (hiddenCount&&!showAll?'<p class="mut">'+hiddenCount+' jogador(es) de outra equipe ocultos — marque “Mostrar todos” para ver.</p>':'');
   function noSquadCount(){return data.players.filter(noSquad).length}
@@ -517,22 +545,22 @@ function renderCallup(){
     const sub=[p.position||'Sem posição',squadNames(p.id)||'Sem equipe',STATUS_LABEL[p.status]||cap(p.status)].join(' · ');
     if(kind==='nopos'&&!sel)return `<div class="pick ${p.status!=='ativo'?'out':''}">
       <span class="dot">${shirtNum(p.id)||initials(p.full_name)}</span>
-      <span class="pickName">${esc(displayNick(p.nickname)||titleName(p.full_name))}<small>${esc(sub)}</small></span>
-      <span class="btnRow"><button class="small" data-action="toggle-callup" data-gk="1" data-id="${p.id}" title="Convocar como goleiro">🧤 Goleiro</button>
-      <button class="small ghost" data-action="toggle-callup" data-gk="0" data-id="${p.id}" title="Convocar como linha">⚽ Linha</button>
+      <span class="pickName">${esc(displayNick(p.nickname)||titleName(p.full_name))}<small>${posIcon(p.position||'','mini')} ${esc(sub)}</small></span>
+      <span class="btnRow"><button class="small iconBtn2" data-action="toggle-callup" data-gk="1" data-id="${p.id}" title="Convocar como goleiro">${posIcon('Goleiro','mini')} Goleiro</button>
+      <button class="small ghost iconBtn2" data-action="toggle-callup" data-gk="0" data-id="${p.id}" title="Convocar como linha">${posIcon('Universal','mini')} Linha</button>
       <button class="cap" data-action="edit-player" data-id="${p.id}" title="Editar cadastro">✎</button></span></div>`;
     return `<div class="pick ${sel?'sel':''} ${p.status!=='ativo'?'out':''}">
       <button class="dot" data-action="toggle-callup" data-gk="${gk?1:0}" data-id="${p.id}"
         title="Convocar/remover">${shirtNum(p.id)||initials(p.full_name)}</button>
       <span class="pickName" data-action="toggle-callup" data-gk="${gk?1:0}" data-id="${p.id}">${esc(displayNick(p.nickname)||titleName(p.full_name))}
-      <small>${esc(sub)}${sel?(c.is_goalkeeper?' · Convocado (goleiro)':' · Convocado (linha)'):''}${c&&c.status==='duvida'?' · Dúvida':''}</small></span>
+      <small>${posIcon(p.position||'','mini')} ${esc(sub)}${sel?(c.is_goalkeeper?' · Convocado (goleiro)':' · Convocado (linha)'):''}${c&&c.status==='duvida'?' · Dúvida':''}</small></span>
       <button class="small callBtn" data-action="toggle-callup" data-gk="${gk?1:0}" data-id="${p.id}">${sel?'Remover':'Convocar'}</button>
       ${sel?`<button class="cap" title="Capitão" data-action="captain" data-id="${p.id}">${c.is_captain?'★':'☆'}</button>`:''}
       <button class="cap" data-action="edit-player" data-id="${p.id}" title="Editar cadastro">✎</button>
     </div>`};
   const calledGk=p=>{const c=callups.find(x=>x.player_id===p.id);return c&&c.is_goalkeeper&&['convocado','confirmado','duvida'].includes(c.status)};
   const calledField=p=>{const c=callups.find(x=>x.player_id===p.id);return c&&!c.is_goalkeeper&&['convocado','confirmado','duvida'].includes(c.status)};
-  $('#callupGk').innerHTML=chipPool.filter(p=>isGk(p)||calledGk(p)).map(p=>pick(p,'gk')).join('')||'<div class="empty">Nenhum goleiro com posição Goleiro. Defina em ✎ ou convoque alguém de “Sem posição” com 🧤.</div>';
+  $('#callupGk').innerHTML=chipPool.filter(p=>isGk(p)||calledGk(p)).map(p=>pick(p,'gk')).join('')||'<div class="empty">Nenhum goleiro com posição Goleiro. Defina em ✎ ou convoque alguém de “Sem posição” como goleiro.</div>';
   $('#callupField').innerHTML=chipPool.filter(p=>(p.position&&!isGk(p)&&!calledGk(p))||calledField(p)).map(p=>pick(p,'field')).join('')||'<div class="empty">Sem jogadores de linha com posição preenchida.</div>';
   $('#callupNoPos').innerHTML=chipPool.filter(p=>!p.position&&!calledIds().includes(p.id)).map(p=>pick(p,'nopos')).join('')||'<div class="empty">Todos com posição preenchida ✓</div>';
   $('#callupStaff').innerHTML=data.staff.filter(s=>s.status==='ativo').map(s=>{
@@ -555,7 +583,7 @@ function renderCallup(){
   const showSec=(title,grid,on)=>{const t=$(title),g=$(grid);if(t)t.hidden=!on;if(g)g.hidden=!on};
   showSec('#callupGkTitle','#callupGk',callupFilter!=='linha'&&callupFilter!=='semposicao');
   showSec('#callupFieldTitle','#callupField',callupFilter!=='goleiros'&&callupFilter!=='semposicao');
-  showSec('#callupNoPosTitle','#callupNoPos',callupFilter==='todos'||callupFilter==='semposicao');
+  showSec('#callupNoPosTitle','#callupNoPos',callupFilter==='todos'||callupFilter==='semposicao'||callupFilter==='inativos');
   showSec('#callupStaffTitle','#callupStaff',callupFilter==='todos');
   const bar=$('#callupBar');
   if(bar)bar.innerHTML=`<div class="cardHead"><b>${st.ok?'Convocação pronta ✓':'Convocação em montagem'}</b>
@@ -654,24 +682,31 @@ function courtSvg(){
 /* coordenadas sempre em % no sentido horizontal; vertical transpõe na tela */
 const toScreen=(x,y)=>court.vertical?[100-y,x]:[x,y];
 const fromScreen=(x,y)=>court.vertical?[y,100-x]:[x,y];
+function renderPosLegend(){
+  const el=$('#posLegend');if(!el||el.dataset.done)return;el.dataset.done='1';
+  el.innerHTML=['Goleiro','Fixo','Ala E','Ala D','Pivô','Universal'].map(pos=>
+    `<span class="legendItem">${posIcon(pos)}${esc(posMeta(pos).label)}</span>`).join('');
+}
 function renderCourt(){
   const wrap=$('#courtWrap');if(!wrap)return;
   wrap.classList.toggle('vertical',court.vertical);
   wrap.style.width=(court.zoom*100)+'%';
-  courtSvg();sizeCanvas();drawStrokes();
+  courtSvg();sizeCanvas();drawStrokes();renderPosLegend();
   const box=$('#tokens');box.innerHTML='';
   court.slots.forEach((s,i)=>{
     const p=playerById(s.player_id);if(!p)return;
     const [x,y]=toScreen(s.x,s.y);
     const c=callups.find(c=>c.player_id===s.player_id);
     const b=document.createElement('button');
-    b.className='token'+(isGk(p)||s.role==='GOL'||s.role==='G-LINHA'?' gk':'')+
-      (court.armed&&court.armed.type==='slot'&&court.armed.index===i?' armed':'');
+    const rp=rolePos(s.role)||p.position||'';
+    b.className='token '+posMeta(rp).cls+(court.armed&&court.armed.type==='slot'&&court.armed.index===i?' armed':'');
     b.style.left=x+'%';b.style.top=y+'%';
     b.innerHTML=`<span class="roleTag">${esc(s.role||'')}${c&&c.is_captain?' ★':''}</span>
+      ${posIcon(rp,'tokenIcon')}
       <b>${esc(String((c&&c.shirt_number)||shirtNum(p.id)||initials(p.full_name)))}</b>
-      <span>${esc(p.nickname||p.full_name.split(' ')[0])}</span>`;
-    b.title=p.full_name+' — arraste ou toque para substituir/trocar';
+      <span class="tokenName">${esc(p.nickname||p.full_name.split(' ')[0])}</span>`;
+    b.title=p.full_name+' ('+(posMeta(rp).label)+') — arraste ou toque para substituir/trocar';
+    b.setAttribute('aria-label',p.full_name+', '+posMeta(rp).label);
     dragify(b,(nx,ny)=>{const[hx,hy]=fromScreen(nx,ny);s.x=hx;s.y=hy},
       ()=>tapSlot(i));
     box.appendChild(b);
@@ -727,7 +762,7 @@ function renderBench(){
   el.innerHTML=bench.length?bench.map(id=>{const p=playerById(id);if(!p)return'';
     return `<button class="pick ${court.armed&&court.armed.type==='bench'&&court.armed.player_id===id?'armed':''}"
       data-action="tap-bench" data-id="${id}"><span class="dot">${esc(String(shirtNum(id)||initials(p.full_name)))}</span>
-      <span>${esc(displayNick(p.nickname)||titleName(p.full_name))}<small>${esc(p.position||'')}</small></span></button>`}).join('')
+      <span>${esc(displayNick(p.nickname)||titleName(p.full_name))}<small>${posIcon(p.position||'','mini')} ${esc(p.position||'Sem posição')}</small></span></button>`}).join('')
     :'<p class="mut">Banco vazio — convoque mais jogadores ou todos estão em quadra.</p>';
 }
 window.tapBench=pid=>{
@@ -994,6 +1029,7 @@ function init(){
   $('#search').oninput=renderPlayers;$('#filterSquad').onchange=renderPlayers;
   ['filterPosition','filterStatus','sortPlayers'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.onchange=renderPlayers});
+  const ssf=$('#staffStatusFilter');if(ssf)ssf.onchange=renderStaff;
   $$('#elencoChips .chip').forEach(b=>b.onclick=()=>{
     elencoFilter=b.dataset.elencoFilter;
     $$('#elencoChips .chip').forEach(x=>x.classList.toggle('on',x===b));

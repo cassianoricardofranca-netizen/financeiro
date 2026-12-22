@@ -201,3 +201,34 @@ body.dark .squadToggle{background:#1c2a52;color:#dbe6ff}body.dark .squadToggle.o
  .callupBar{top:60px}
  .quickEdit select{flex:1}
 }
+
+
+/* v6: ícones exclusivos por posição + ativos por padrão */
+.posIcon{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:2px solid currentColor;background:rgba(255,255,255,.88)}
+.posIcon svg{width:17px;height:17px;display:block}
+.posIcon.mini{width:19px;height:19px;border-width:1.5px;vertical-align:-4px;margin-right:2px}
+.posIcon.mini svg{width:12px;height:12px}
+.pos-goleiro{color:#9a5b00}.pos-fixo{color:#123a7d}.pos-ala{color:#d71920}
+.pos-pivo{color:#6d28a8}.pos-universal{color:#0a7d6e}.pos-sem{color:#68738c}
+.pos-ala-d svg{transform:scaleX(-1)}
+.posTag{display:inline-flex;align-items:center;gap:4px}
+.posLegend{display:flex;flex-wrap:wrap;gap:7px 14px;margin:2px 0 12px}
+.legendItem{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--txt)}
+.iconBtn2{display:inline-flex;align-items:center;gap:5px}
+.inlineFilter{display:flex;align-items:center;gap:8px;margin:0}
+.inlineFilter select{width:auto;margin:0;padding:8px 10px;font-size:14px}
+.token{width:58px;height:58px;margin:-29px 0 0 -29px;gap:0}
+.token .tokenIcon{width:24px;height:24px;margin-bottom:1px}
+.token .tokenIcon svg{width:16px;height:16px}
+.token b{font-size:15px}
+.token .tokenName{font-size:9px;font-weight:800;max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.token.pos-goleiro{background:linear-gradient(160deg,#fff3c4,#ffb300);border-color:#9a5b00;color:#4a2c00}
+.token.pos-fixo{background:linear-gradient(160deg,#fff,#c9dcff);border-color:#123a7d;color:#0a1f44}
+.token.pos-ala{background:linear-gradient(160deg,#fff,#ffd2d4);border-color:#d71920;color:#6d0a0e}
+.token.pos-pivo{background:linear-gradient(160deg,#fff,#e6d4ff);border-color:#6d28a8;color:#38145e}
+.token.pos-universal{background:linear-gradient(160deg,#fff,#c8f2e9);border-color:#0a7d6e;color:#06463e}
+.token.pos-sem{background:linear-gradient(160deg,#fff,#e8edf7);border-color:#68738c;color:#33415e}
+.token .roleTag{white-space:nowrap;z-index:2}
+body.dark .posIcon{background:rgba(20,31,61,.92)}
+body.dark .legendItem{color:var(--txt)}
+@media(max-width:560px){.token{width:52px;height:52px;margin:-26px 0 0 -26px}.token .tokenIcon{width:21px;height:21px}}
