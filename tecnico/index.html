@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=5"></head>
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=6"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -101,6 +101,7 @@
             <button type="button" class="chip" data-callup-filter="goleiros">Goleiros</button>
             <button type="button" class="chip" data-callup-filter="linha">Linha</button>
             <button type="button" class="chip" data-callup-filter="semposicao">Sem posição</button>
+            <button type="button" class="chip" data-callup-filter="inativos">Inativos</button>
           </div>
           <div id="callupHint"></div>
           <div id="callupMsg"></div>
@@ -128,7 +129,8 @@
               <button class="small ghost" id="btnZoomIn" title="Ampliar">+</button>
               <button class="small ghost" id="btnFull" title="Tela cheia">⛶</button>
             </div></div>
-          <p class="mut">Arraste as peças. Toque numa peça e depois num reserva para <b>substituir</b> (ou o contrário). Toque em dois em quadra para trocar de posição.</p>
+          <p class="mut">Arraste as peças. Toque numa peça e depois num reserva para <b>substituir</b> (ou o contrário). Toque em dois em quadra para trocar de posição. Cada posição tem seu ícone e cor:</p>
+          <div id="posLegend" class="posLegend" aria-label="Legenda dos ícones por posição"></div>
           <div id="courtScroll"><div id="courtWrap">
             <svg id="courtSvg" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"></svg>
             <canvas id="drawLayer"></canvas>
@@ -197,7 +199,7 @@
           <div class="grow"><label>Buscar<input id="search" placeholder="Nome, apelido ou posição"></label></div>
           <div><label>Equipe<select id="filterSquad"><option value="">Todas</option></select></label></div>
           <div><label>Posição<select id="filterPosition"><option value="">Todas</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Universal</option><option value="__sem">Sem posição</option></select></label></div>
-          <div><label>Status<select id="filterStatus"><option value="">Todos</option><option value="ativo">Ativo</option><option value="lesionado">Lesionado</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option></select></label></div>
+          <div><label>Status<select id="filterStatus"><option value="__ativos" selected>Ativos (sem inativos)</option><option value="ativo">Só ativo</option><option value="lesionado">Lesionado</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option><option value="">Todos (inclui inativos)</option></select></label></div>
           <div><label>Ordenar por<select id="sortPlayers"><option value="posicao">Posição</option><option value="nome">Nome</option><option value="numero">Número</option><option value="pendencias">Pendências primeiro</option></select></label></div>
         </div>
         <div class="chips" id="elencoChips" role="group" aria-label="Filtrar elenco">
@@ -245,7 +247,9 @@
 
     <!-- COMISSÃO -->
     <section id="tab-comissao" class="tab" hidden>
-      <div class="card"><h2>Comissão técnica</h2>
+      <div class="card"><div class="cardHead"><h2>Comissão técnica</h2>
+        <label class="inlineFilter">Status<select id="staffStatusFilter"><option value="__ativos" selected>Ativos (sem inativos)</option><option value="ativo">Só ativo</option><option value="afastado">Afastado</option><option value="inativo">Inativo</option><option value="">Todos (inclui inativos)</option></select></label></div>
+        <p class="mut" id="staffCount"></p>
         <div id="staffList" class="cards"></div>
         <details id="staffFormWrap"><summary>+ Novo integrante</summary><form id="formStaff">
           <input type="hidden" name="id">
@@ -307,5 +311,5 @@
 </main>
 <footer>App técnico separado do financeiro · Mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body></html>
