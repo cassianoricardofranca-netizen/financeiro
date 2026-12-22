@@ -41,7 +41,7 @@ const rolePos=role=>({'GOL':'Goleiro','G-LINHA':'Goleiro-linha','FIX':'Fixo','AL
 const isInactive=p=>p&&p.status==='inativo';
 
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
-const SCREENS=[['resumo','Resumo','📊',null],['partida','Partida','⚽','tecnico_partida'],
+const SCREENS=[['resumo','Resumo','📊',null],['partida','Partida','⚽','tecnico_partida'],['quadra','Quadra','🏟','tecnico_quadra'],['scout','Scout','📋','tecnico_scout'],['analise','Análise IA','✨','tecnico_analise'],
  ['elenco','Elenco','👥','tecnico_elenco'],['comissao','Comissão','🧑‍🏫','tecnico_comissao'],
  ['acordos','Acordos','🤝','tecnico_acordos'],['custos','Custos','🧾','tecnico_custos'],
  ['admin','Presidente','👑','tecnico_admin']];
@@ -109,7 +109,10 @@ function can(screen,edit){
   if(!profile)return false;
   if(['presidente','admin'].includes(profile.role))return true;
   if(profile.role==='futebol')return screen!=='tecnico_admin';
-  const p=perms[screen];return !!(p&&(edit?p.can_edit:p.can_view));
+  const p=perms[screen];if(p&&(edit?p.can_edit:p.can_view))return true;
+  if(['tecnico_quadra','tecnico_scout','tecnico_analise'].includes(screen)){
+    const q=perms['tecnico_partida'];return !!(q&&(edit?q.can_edit:q.can_view));}
+  return false;
 }
 const isPrivate=()=>profile&&['presidente','admin'].includes(profile.role);
 function msg(t,err){const m=$('#msg');m.textContent=t||'';m.style.color=err?'var(--red)':'var(--ok)'}
@@ -145,7 +148,9 @@ function showTab(id){
   $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
   window.scrollTo({top:0});
   if(id==='admin')loadAdmin();
-  if(id==='partida')renderCourt();
+  if(id==='quadra'){syncMatchPickers();renderCourt()}
+  if(id==='scout'){syncMatchPickers();renderScout()}
+  if(id==='analise'){syncMatchPickers();renderAnalysisPlaceholder()}
 }
 
 /* ---------- carga ---------- */
@@ -168,9 +173,9 @@ async function load(){
     if(can('tecnico_comissao')||can('tecnico_partida'))
       data.staff=await api('/rest/v1/staff_members?select=*&order=full_name').catch(()=>{v2=false;return[]});
     renderStaff();
-    if(can('tecnico_partida'))
+    if(can('tecnico_partida')||can('tecnico_quadra')||can('tecnico_scout')||can('tecnico_analise'))
       data.matches=await api('/rest/v1/tech_matches?select=*&order=match_at.asc.nullslast').catch(()=>{v2=false;return[]});
-    renderMatches();renderHome();
+    renderMatches();syncMatchPickers();renderHome();
     if(can('tecnico_acordos')){
       data.agreements=await api('/rest/v1/player_agreements?select=*,players(full_name)&order=created_at.desc').catch(()=>[]);
       data.installments=await api('/rest/v1/player_installments?select=*&order=due_date').catch(()=>[]);
@@ -452,7 +457,7 @@ function renderCosts(){
 /* ---------- partida ---------- */
 let cur=null,callups=[],matchStaff=[],lineups=[],plays=[],events=[];
 let court={slots:[],opp:false,ball:false,tool:'move',armed:null,zoom:1,vertical:false,
-  strokes:[],current:null,frames:[],playing:false};
+  strokes:[],current:null,frames:[],playing:false,objects:[]};
 let live={period:1,seconds:1200,running:false,timer:null,minutes:{},onSince:{}};
 
 function renderMatches(){
@@ -486,15 +491,15 @@ window.openMatch=async id=>{
   }catch(e){callups=[];matchStaff=[];lineups=[];plays=[];events=[];msg('Migração v2 pendente: '+e.message,true)}
   const start=lineups.find(l=>l.is_starting)||lineups[0];
   court.slots=start&&Array.isArray(start.slots)?start.slots:[];
-  court.strokes=[];court.frames=[];court.armed=null;
+  court.strokes=[];court.frames=[];court.armed=null;court.objects=[];
   $('#savedLineups').innerHTML='<option value="">Quintetos salvos…</option>'+
     lineups.map(l=>`<option value="${l.id}">${esc(l.name)} (${esc(l.formation)})</option>`).join('');
   $('#savedPlays').innerHTML='<option value="">Jogadas salvas…</option>'+
     plays.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   live.minutes={};live.onSince={};
-  renderCallup();renderCourt();renderEvents();renderChecklist();updateFramesInfo();
+  renderCallup();renderCourt();renderEvents();renderChecklist();updateFramesInfo();await loadScout();renderScout();syncMatchPickers();
   $('#scoreFor').textContent=cur.score_for||0;$('#scoreAgainst').textContent=cur.score_against||0;
-  $('#matchWork').scrollIntoView({behavior:'smooth'});
+  $('#quadraWork').hidden=false;$('#scoutWork').hidden=false;
 };
 window.editMatch=()=>{
   if(!cur)return;const f=$('#formMatch');$('#formMatchWrap').open=true;
@@ -728,7 +733,7 @@ function renderCourt(){
     dragify(b,(nx,ny)=>{const[hx,hy]=fromScreen(nx,ny);court.ballPos={x:hx,y:hy}},null);
     box.appendChild(b);
   }
-  renderBench();
+  renderObjects(box);renderSelectedPanel();renderBench();
 }
 function dragify(el,onMove,onTap){
   el.addEventListener('pointerdown',e=>{
@@ -818,20 +823,22 @@ function drawStrokes(){
   const ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);
   const all=court.current?[...court.strokes,court.current]:court.strokes;
   all.forEach(st=>{
-    ctx.strokeStyle=st.color;ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();
-    st.points.forEach((pt,i)=>{
-      const[sx,sy]=toScreen(pt[0],pt[1]);
-      const x=sx/100*c.width,y=sy/100*c.height;
-      i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
-    ctx.stroke();
-    if(st.arrow&&st.points.length>1){
-      const[a,b]=[st.points[st.points.length-2],st.points[st.points.length-1]];
-      const[sax,say]=toScreen(a[0],a[1]),[sbx,sby]=toScreen(b[0],b[1]);
-      const ang=Math.atan2(sby-say,sbx-sax),x=sbx/100*c.width,y=sby/100*c.height;
-      ctx.beginPath();ctx.moveTo(x,y);
-      ctx.lineTo(x-14*Math.cos(ang-.45),y-14*Math.sin(ang-.45));
-      ctx.lineTo(x-14*Math.cos(ang+.45),y-14*Math.sin(ang+.45));
-      ctx.closePath();ctx.fillStyle=st.color;ctx.fill();
+    const kind=st.kind||(st.arrow?'run':'draw');
+    ctx.strokeStyle=st.color;ctx.fillStyle=st.color;ctx.lineWidth=kind==='shot'?5:4;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.setLineDash(kind==='pass'?[10,8]:kind==='zone'?[6,6]:[]);
+    let pts=st.points.map(pt=>{const[sx,sy]=toScreen(pt[0],pt[1]);return[sx/100*c.width,sy/100*c.height]});
+    if(kind==='zone'&&pts.length>1){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+      ctx.globalAlpha=.18;ctx.fillRect(Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));ctx.globalAlpha=1;
+      ctx.strokeRect(Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));ctx.setLineDash([]);return}
+    if(kind==='dribble'&&pts.length>2){pts=pts.map((p,i)=>{const q=pts[Math.min(i+1,pts.length-1)],a=Math.atan2(q[1]-p[1],q[0]-p[0])+Math.PI/2;
+      const off=Math.sin(i*1.4)*7;return[p[0]+Math.cos(a)*off,p[1]+Math.sin(a)*off]})}
+    ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();ctx.setLineDash([]);
+    if(['run','pass','dribble','shot'].includes(kind)&&pts.length>1){
+      const a=pts[pts.length-2],b=pts[pts.length-1],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),sz=kind==='shot'?20:16;
+      ctx.beginPath();ctx.moveTo(b[0],b[1]);
+      ctx.lineTo(b[0]-sz*Math.cos(ang-.45),b[1]-sz*Math.sin(ang-.45));
+      ctx.lineTo(b[0]-sz*Math.cos(ang+.45),b[1]-sz*Math.sin(ang+.45));
+      ctx.closePath();ctx.fill();
     }
   });
 }
@@ -841,15 +848,14 @@ function initDrawing(){
     return fromScreen((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100)};
   c.addEventListener('pointerdown',e=>{
     if(court.tool==='move')return;e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch{}
-    court.current={color:$('#drawColor').value,arrow:court.tool==='arrow',points:[pos(e)]};
+    court.current={color:$('#drawColor').value,kind:court.tool,arrow:['run','pass','dribble','shot'].includes(court.tool),points:[pos(e)]};
   });
   c.addEventListener('pointermove',e=>{if(court.current){court.current.points.push(pos(e));drawStrokes()}});
   c.addEventListener('pointerup',()=>{if(court.current){court.strokes.push(court.current);court.current=null;drawStrokes()}});
 }
 /* animação de jogada */
 function snapshotFrame(){
-  return{tokens:court.slots.map(s=>({player_id:s.player_id,role:s.role,x:s.x,y:s.y})),
-    ball:court.ballPos?{...court.ballPos}:null};
+  return{tokens:court.slots.map(s=>({player_id:s.player_id,role:s.role,x:s.x,y:s.y})),objects:JSON.parse(JSON.stringify(court.objects||[])),strokes:JSON.parse(JSON.stringify(court.strokes||[])),ball:court.ballPos?{...court.ballPos}:null};
 }
 function updateFramesInfo(){
   $('#framesInfo').textContent=court.frames.length?
@@ -858,7 +864,7 @@ function updateFramesInfo(){
 async function playFrames(){
   if(court.frames.length<2)return msg('Grave pelo menos 2 quadros para simular.',true);
   if(court.playing)return;court.playing=true;
-  const frames=court.frames,seg=1100;
+  const frames=court.frames,seg=+($('#playSpeed')?.value||1100);
   for(let i=0;i<frames.length-1;i++){
     const a=frames[i],b=frames[i+1],t0=performance.now();
     await new Promise(res=>{
@@ -926,7 +932,7 @@ async function saveScore(){
 }
 
 /* ---------- admin do presidente ---------- */
-const ADMIN_SCREENS=[['tecnico_partida','Partida / convocação / prancheta'],
+const ADMIN_SCREENS=[['tecnico_partida','Partida / convocação'],['tecnico_quadra','Quadra / jogadas / treino / jogo'],['tecnico_scout','Scout da partida'],['tecnico_analise','Análise IA'],
  ['tecnico_elenco','Elenco'],['tecnico_comissao','Comissão técnica'],
  ['tecnico_acordos','Acordos'],['tecnico_custos','Custos'],['tecnico_resumo','Resumo']];
 async function loadAdmin(){
@@ -993,6 +999,8 @@ function initActions(){
     else if(action==='tap-bench')tapBench(id);
     else if(action==='save-admin')saveAdminUser(id);
     else if(action==='quick-squad')quickToggleSquad(id,el.dataset.squad);
+    else if(action==='goto-tab')showTab(el.dataset.tab);
+    else if(el.dataset.gotoTab)showTab(el.dataset.gotoTab);
     else if(action==='open-details'){const d=document.getElementById(target);
       if(d){d.open=true;d.scrollIntoView({behavior:'smooth'})}}
   });
@@ -1286,7 +1294,7 @@ function init(){
     const p=plays.find(x=>x.id===e.target.value);if(!p)return;
     court.strokes=p.drawing||[];court.frames=p.frames||[];
     if(court.frames[0]){court.slots=JSON.parse(JSON.stringify(court.frames[0].tokens||[]));
-      court.ballPos=court.frames[0].ball;court.ball=!!court.ballPos}
+      court.ballPos=court.frames[0].ball;court.ball=!!court.ballPos;court.objects=court.frames[0].objects||[];if(court.frames[0].strokes)court.strokes=court.frames[0].strokes}
     $('#playName').value=p.name;updateFramesInfo();renderCourt();
     msg('Jogada “'+p.name+'” carregada — toque em Simular.');
   };
@@ -1324,6 +1332,300 @@ function init(){
     await addEvent($('#evKind').value,$('#evPlayer').value||null,null,$('#evDesc').value||null);
     $('#evDesc').value='';msg('Evento registrado.');
   };
+
+  $$('[data-goto-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.gotoTab));
+  $$('[data-match-picker]').forEach(sel=>sel.onchange=async()=>{if(sel.value)await openMatch(sel.value)});
+  $$('.presetBtn').forEach(b=>b.onclick=()=>applyPreset(b.dataset.preset));
+  const cone=$('#btnCone');if(cone)cone.onclick=()=>addObject('cone');
+  const goal=$('#btnGoalObj');if(goal)goal.onclick=()=>addObject('gol');
+  const clearObj=$('#btnClearObjects');if(clearObj)clearObj.onclick=()=>{court.objects=[];renderCourt()};
+  const wrap=$('#courtWrap');
+  if(wrap)wrap.addEventListener('pointerdown',e=>{
+    if(court.tool!=='move'||!court.armed||court.armed.type!=='slot')return;
+    if(e.target.closest('.token'))return;
+    const r=wrap.getBoundingClientRect();
+    const sx=Math.min(97,Math.max(3,(e.clientX-r.left)/r.width*100));
+    const sy=Math.min(94,Math.max(6,(e.clientY-r.top)/r.height*100));
+    const[hx,hy]=fromScreen(sx,sy);const slot=court.slots[court.armed.index];
+    if(slot){slot.x=hx;slot.y=hy;msg('Peça movida. Toque em outra peça ou grave o quadro.');renderCourt()}
+  });
+  const undoScout=$('#btnScoutUndo');if(undoScout)undoScout.onclick=undoScoutAction;
+  const analyze=$('#btnAnalyze');if(analyze)analyze.onclick=()=>renderAnalysis(true);
+  const copyA=$('#btnCopyAnalysis');if(copyA)copyA.onclick=async()=>{
+    const a=lastAnalysis||buildAnalysis();try{await navigator.clipboard.writeText(a.text);msg('Relatório copiado.')}catch{msg('Não consegui copiar.',true)}};
+  const saveA=$('#btnSaveAnalysis');if(saveA)saveA.onclick=saveAnalysis;
   boot().catch(e=>{$('#loginMsg').textContent=e.message});
 }
+
+/* ---------- v7: quadra acessível, treino, scout e análise ---------- */
+function syncMatchPickers(){
+  $$('[data-match-picker]').forEach(sel=>{
+    const val=cur?cur.id:sel.value;
+    sel.innerHTML='<option value="">Escolha a partida…</option>'+data.matches.map(m=>
+      `<option value="${m.id}">Campo Bom × ${esc(titleName(m.opponent))} · ${dt(m.match_at)}</option>`).join('');
+    sel.value=val||'';
+  });
+  const has=!!cur;
+  ['quadraWork','scoutWork'].forEach(id=>{const e=document.getElementById(id);if(e)e.hidden=!has});
+}
+function renderSelectedPanel(){
+  const el=$('#selectedPanel');if(!el)return;
+  if(!court.armed||court.armed.type!=='slot'){el.innerHTML='<span class="mut">Toque numa peça para selecionar. Depois toque no destino ou use as setas grandes.</span>';return}
+  const s=court.slots[court.armed.index],p=s&&playerById(s.player_id);
+  el.innerHTML=`<b>Selecionado: ${esc(p?displayNick(p.nickname)||titleName(p.full_name):'')}</b>
+    <span>Toque no lugar da quadra ou mova:</span>
+    <span class="nudgeRow">
+      <button class="nudge" data-nudge="-6,0" aria-label="Mover para esquerda">←</button>
+      <button class="nudge" data-nudge="0,-8" aria-label="Mover para cima">↑</button>
+      <button class="nudge" data-nudge="0,8" aria-label="Mover para baixo">↓</button>
+      <button class="nudge" data-nudge="6,0" aria-label="Mover para direita">→</button>
+      <button class="small ghost" data-nudge="cancel">Cancelar</button></span>`;
+  el.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.nudge==='cancel'){court.armed=null;renderCourt();return}
+    const[dx,dy]=b.dataset.nudge.split(',').map(Number);
+    s.x=Math.min(97,Math.max(3,s.x+dx));s.y=Math.min(94,Math.max(6,s.y+dy));renderCourt();
+  });
+}
+function addObject(kind){
+  court.objects=court.objects||[];
+  court.objects.push({kind,x:30+((court.objects.length*13)%45),y:25+((court.objects.length*17)%50)});
+  renderCourt();msg(kind==='cone'?'Cone adicionado — arraste para o lugar.':'Gol pequeno adicionado — arraste para o lugar.');
+}
+function renderObjects(box){
+  (court.objects||[]).forEach((o,i)=>{
+    const[x,y]=toScreen(o.x,o.y);const b=document.createElement('button');
+    b.className='token objectToken '+(o.kind==='cone'?'cone':'goalObj');
+    b.style.left=x+'%';b.style.top=y+'%';
+    b.innerHTML=o.kind==='cone'?'<span>▲</span><small>Cone</small>':'<span>▭</span><small>Gol</small>';
+    b.title='Arraste. Toque duas vezes para remover.';
+    let last=0;
+    dragify(b,(nx,ny)=>{const[hx,hy]=fromScreen(nx,ny);o.x=hx;o.y=hy},()=>{
+      const now=Date.now();if(now-last<450){court.objects.splice(i,1);renderCourt()}last=now});
+    box.appendChild(b);
+  });
+}
+const PRESETS={
+ saida:{name:'Saída de pressão',formation:'3-1',kind:'saida_pressao',info:'Objetivo: sair jogando sem rifar. Goleiro no fixo, fixo gira para o ala livre e o pivô oferece apoio. Repetir dos dois lados.',
+  strokes:[{kind:'pass',color:'#ffd400',points:[[8,50],[30,50]]},{kind:'run',color:'#00e5ff',points:[[30,50],[48,18]]},{kind:'pass',color:'#ffd400',points:[[48,18],[76,50]]}]},
+ rotacao:{name:'Rotação 3-1',formation:'3-1',kind:'treino',info:'Objetivo: rodar sem perder largura. Ala entra, pivô sai para o lado e o outro ala fecha no segundo poste.',
+  strokes:[{kind:'run',color:'#00e5ff',points:[[48,18],[68,42]]},{kind:'run',color:'#ff5252',points:[[76,50],[62,82]]},{kind:'run',color:'#69f0ae',points:[[48,82],[82,66]]}]},
+ escanteio:{name:'Escanteio',formation:'3-1',kind:'bola_parada',info:'Objetivo: bloqueio curto e chute de primeira. Um cobra, um bloqueia, um ataca a área e o fixo protege o contra-ataque.',
+  strokes:[{kind:'pass',color:'#ffd400',points:[[94,8],[76,34]]},{kind:'shot',color:'#ff5252',points:[[76,34],[96,50]]},{kind:'run',color:'#00e5ff',points:[[48,82],[84,58]]}]},
+ goleiroLinha:{name:'Goleiro-linha 5×4',formation:'goleiro-linha',kind:'goleiro_linha',info:'Objetivo: superioridade com paciência. Circular até abrir o ala do lado contrário; perder a bola = voltar correndo.',
+  strokes:[{kind:'pass',color:'#ffd400',points:[[55,50],[62,12]]},{kind:'pass',color:'#ffd400',points:[[62,12],[82,50]]},{kind:'run',color:'#00e5ff',points:[[62,88],[86,66]]}]},
+ defesa:{name:'Defesa 5×4',formation:'defesa',kind:'defesa',info:'Objetivo: fechar o meio e forçar chute de fora. Linha curta, sem sair no bote sozinho.',
+  strokes:[{kind:'zone',color:'#00e5ff',points:[[18,22],[46,78]]},{kind:'run',color:'#69f0ae',points:[[40,22],[34,42]]},{kind:'run',color:'#69f0ae',points:[[40,78],[34,58]]}]},
+ finalizacao:{name:'Finalização do pivô',formation:'1-2-1',kind:'treino',info:'Objetivo: pivô recebe de costas, protege, gira e finaliza; ala contrário ataca o rebote.',
+  strokes:[{kind:'pass',color:'#ffd400',points:[[52,16],[80,50]]},{kind:'dribble',color:'#ff5252',points:[[80,50],[88,42],[94,50]]},{kind:'shot',color:'#ffd400',points:[[94,50],[98,50]]},{kind:'run',color:'#00e5ff',points:[[52,84],[86,62]]}]}
+};
+function applyPreset(key){
+  const pr=PRESETS[key];if(!pr)return;
+  if(!cur)return msg('Escolha uma partida/treino vinculado primeiro.',true);
+  $('#formation').value=pr.formation;
+  if(court.slots.length!==5)autoLineup();else applyFormation();
+  court.strokes=JSON.parse(JSON.stringify(pr.strokes));
+  court.frames=[snapshotFrame()];
+  $('#playName').value=pr.name;$('#playKind').value=pr.kind;
+  $('#presetInfo').innerHTML='<b>'+esc(pr.name)+'</b><br>'+esc(pr.info)+'<br><span class="mut">Mova as peças para a posição final e toque em “+ Gravar posição”; depois “Simular jogada”.</span>';
+  updateFramesInfo();renderCourt();msg('Treino “'+pr.name+'” montado na quadra.');
+}
+
+/* scout */
+const SCOUT_ACTIONS=[
+ ['gol','⚽','Gol','good'],['assistencia','🎯','Assistência','good'],
+ ['finalizacao','👟','Finalização',''],['finalizacao_alvo','◎','No alvo','good'],
+ ['defesa','🧤','Defesa','good'],['desarme','🛡','Desarme','good'],
+ ['interceptacao','✋','Interceptação','good'],['passe_certo','⇢','Passe certo',''],
+ ['passe_errado','✕','Passe errado','bad'],['perda','↩','Perda de bola','bad'],
+ ['falta_cometida','⚠','Falta cometida','bad'],['falta_sofrida','★','Falta sofrida','good'],
+ ['amarelo','🟨','Amarelo','bad'],['vermelho','🟥','Vermelho','bad'],
+ ['bloqueio','🧱','Bloqueio','good'],['drible','∿','Drible certo','good']];
+const scoutLabel=a=>(SCOUT_ACTIONS.find(x=>x[0]===a)||[])[2]||a;
+let scout=[],scoutPlayer=null,scoutRemote=true,lastAnalysis=null;
+const scoutKey=()=>cur?'tecnico-scout-'+cur.id:'';
+function saveScoutLocal(){if(cur)localStorage.setItem(scoutKey(),JSON.stringify(scout))}
+async function loadScout(){
+  scout=[];scoutPlayer=null;scoutRemote=true;
+  if(!cur)return;
+  try{scout=await api('/rest/v1/match_scout?select=*&match_id=eq.'+cur.id+'&order=created_at')}
+  catch(e){scoutRemote=false;
+    try{scout=JSON.parse(localStorage.getItem(scoutKey())||'[]')}catch{scout=[]}}
+}
+function scoutCounts(pid){
+  const c={};scout.filter(x=>!pid||x.player_id===pid).forEach(x=>c[x.action]=(c[x.action]||0)+1);return c;
+}
+function renderScout(){
+  const head=$('#scoutHead'),work=$('#scoutWork');if(!head)return;
+  if(!cur){head.innerHTML='<p class="mut">Escolha uma partida acima.</p>';if(work)work.hidden=true;return}
+  if(work)work.hidden=false;
+  head.innerHTML=`<b>Campo Bom × ${esc(titleName(cur.opponent))}</b> <span class="badge">${scout.length} ações</span>
+    ${scoutRemote?'<span class="badge ok">Salvando no servidor</span>':'<span class="badge warn">Salvando neste aparelho até aplicar a migração v3</span>'}`;
+  const ids=calledIds().length?calledIds():data.players.filter(p=>!isInactive(p)).map(p=>p.id);
+  if(!scoutPlayer||!ids.includes(scoutPlayer))scoutPlayer=ids[0]||null;
+  $('#scoutPlayers').innerHTML=ids.length?ids.map(id=>{const p=playerById(id);if(!p)return'';
+    const total=scout.filter(x=>x.player_id===id).length;
+    return `<button class="scoutPlayer ${id===scoutPlayer?'on':''}" data-scout-player="${id}">
+      ${posIcon(p.position||'')} <b>${esc(String(shirtNum(id)||''))}</b>
+      <span>${esc(displayNick(p.nickname)||titleName(p.full_name))}<small>${esc(p.position||'Sem posição')} · ${total} ações</small></span></button>`}).join('')
+    :'<div class="empty">Convoque jogadores na tela Partida para fazer o scout.</div>';
+  $$('#scoutPlayers [data-scout-player]').forEach(b=>b.onclick=()=>{scoutPlayer=b.dataset.scoutPlayer;renderScout()});
+  const counts=scoutCounts(scoutPlayer);
+  $('#scoutActions').innerHTML=SCOUT_ACTIONS.map(([a,icon,label,cls])=>
+    `<button class="scoutAction ${cls}" data-scout-action="${a}"><span>${icon}</span>${label}<b>${counts[a]||0}</b></button>`).join('');
+  $$('#scoutActions [data-scout-action]').forEach(b=>b.onclick=()=>addScout(b.dataset.scoutAction));
+  const rows=ids.map(id=>{const p=playerById(id),c=scoutCounts(id);
+    return{id,p,c,total:Object.values(c).reduce((a,b)=>a+b,0)}}).filter(r=>r.p&&r.total)
+    .sort((a,b)=>b.total-a.total);
+  $('#scoutTotals').innerHTML=rows.length?`<div class="tableWrap"><table class="scoutTable"><thead><tr>
+    <th>Jogador</th><th>Gol</th><th>Ass.</th><th>Fin.</th><th>Alvo</th><th>Def./Des.</th><th>Perdas</th><th>Faltas</th><th>Cartões</th><th>Nota</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td><b>${esc(displayNick(r.p.nickname)||titleName(r.p.full_name))}</b><small>${esc(r.p.position||'')}</small></td>
+      <td>${r.c.gol||0}</td><td>${r.c.assistencia||0}</td><td>${(r.c.finalizacao||0)+(r.c.finalizacao_alvo||0)}</td>
+      <td>${r.c.finalizacao_alvo||0}</td><td>${(r.c.defesa||0)+(r.c.desarme||0)+(r.c.interceptacao||0)+(r.c.bloqueio||0)}</td>
+      <td>${(r.c.perda||0)+(r.c.passe_errado||0)}</td><td>${r.c.falta_cometida||0}</td>
+      <td>${r.c.amarelo||0}🟨 ${r.c.vermelho||0}🟥</td><td><b>${playerRating(r.id).toFixed(1)}</b></td></tr>`).join('')}</tbody></table></div>`
+    :'<p class="mut">Nenhuma ação ainda. Toque no jogador e na ação.</p>';
+  $('#scoutLog').innerHTML=scout.length?[...scout].reverse().slice(0,20).map(x=>{const p=playerById(x.player_id);
+    return `<div class="listItem"><span><b>${x.period||1}º · ${esc(x.clock||'')}</b> ${esc(scoutLabel(x.action))} — ${esc(p?displayNick(p.nickname)||titleName(p.full_name):'')}</span></div>`}).join('')
+    :'<p class="mut">Sem ações registradas.</p>';
+}
+async function addScout(action){
+  if(!cur||!scoutPlayer)return msg('Escolha partida e jogador.',true);
+  if(!can('tecnico_scout',true))return msg('Sem permissão de edição no scout.',true);
+  const row={match_id:cur.id,player_id:scoutPlayer,action,period:live.period,clock:clockText(),
+    created_at:new Date().toISOString()};
+  if(scoutRemote){
+    try{const[saved]=await api('/rest/v1/match_scout',{method:'POST',body:JSON.stringify(
+      {match_id:row.match_id,player_id:row.player_id,action,period:row.period,clock:row.clock})});
+      scout.push(saved)}
+    catch(e){scoutRemote=false;row.id='local-'+Date.now();scout.push(row);saveScoutLocal()}
+  }else{row.id='local-'+Date.now();scout.push(row);saveScoutLocal()}
+  const p=playerById(scoutPlayer);
+  $('#scoutMsg').textContent='✓ '+scoutLabel(action)+' — '+(p?displayNick(p.nickname)||titleName(p.full_name):'');
+  if(navigator.vibrate)navigator.vibrate(25);
+  renderScout();
+}
+async function undoScoutAction(){
+  const last=scout[scout.length-1];if(!last)return;
+  if(scoutRemote&&last.id&&!String(last.id).startsWith('local-')){
+    try{await api('/rest/v1/match_scout?id=eq.'+last.id,{method:'DELETE'})}catch(e){return msg(e.message,true)}}
+  scout.pop();saveScoutLocal();renderScout();msg('Última ação do scout desfeita.');
+}
+function playerRating(pid){
+  const c=scoutCounts(pid);let r=6;
+  r+=(c.gol||0)*1.15+(c.assistencia||0)*.8+(c.finalizacao_alvo||0)*.18+(c.finalizacao||0)*.06;
+  r+=(c.defesa||0)*.28+(c.desarme||0)*.14+(c.interceptacao||0)*.14+(c.bloqueio||0)*.12+(c.drible||0)*.1;
+  r+=(c.passe_certo||0)*.025+(c.falta_sofrida||0)*.08;
+  r-=(c.passe_errado||0)*.12+(c.perda||0)*.18+(c.falta_cometida||0)*.22+(c.amarelo||0)*.7+(c.vermelho||0)*2;
+  return Math.max(0,Math.min(10,r));
+}
+
+/* análise inteligente local */
+function renderAnalysisPlaceholder(){
+  if(!cur)$('#analysisOut').innerHTML='<div class="card empty">Escolha uma partida acima.</div>';
+  else if(!lastAnalysis||lastAnalysis.match_id!==cur.id)
+    $('#analysisOut').innerHTML='<div class="card empty">Partida escolhida: Campo Bom × '+esc(titleName(cur.opponent))+'. Toque em “Gerar análise agora”.</div>';
+}
+function buildAnalysis(){
+  if(!cur)return null;
+  const gf=cur.score_for||events.filter(e=>e.kind==='gol').length;
+  const ga=cur.score_against||events.filter(e=>e.kind==='gol_contra').length;
+  const c=scoutCounts(null);
+  const ev=k=>events.filter(e=>e.kind===k).length;
+  const shots=(c.finalizacao||0)+(c.finalizacao_alvo||0)+(c.gol||0);
+  const onTarget=(c.finalizacao_alvo||0)+(c.gol||0);
+  const fouls=c.falta_cometida||ev('falta');
+  const yellows=c.amarelo||ev('amarelo'),reds=c.vermelho||ev('vermelho');
+  const defensive=(c.defesa||0)+(c.desarme||0)+(c.interceptacao||0)+(c.bloqueio||0);
+  const losses=(c.perda||0)+(c.passe_errado||0);
+  const conversion=shots?Math.round(gf/shots*100):0;
+  const accuracy=shots?Math.round(onTarget/shots*100):0;
+  let grade=6+(gf-ga)*.7+(gf?Math.min(.8,gf*.2):0)-(ga?Math.min(1,ga*.25):0);
+  grade+=Math.min(.7,defensive*.05)-Math.min(.8,losses*.06)-Math.min(.8,Math.max(0,fouls-4)*.15);
+  grade-=yellows*.25+reds*1;if(shots>=8&&accuracy>=50)grade+=.4;if(shots&&conversion>=25)grade+=.4;
+  grade=Math.max(0,Math.min(10,grade));
+  const result=gf>ga?'Vitória':gf<ga?'Derrota':'Empate';
+  const strengths=[],weaknesses=[],recs=[];
+  if(gf>=3)strengths.push('Ataque produtivo: '+gf+' gols marcados.');
+  if(ga===0)strengths.push('Defesa sem sofrer gol.');
+  if(defensive>=8)strengths.push('Volume defensivo alto: '+defensive+' ações entre defesas, desarmes, interceptações e bloqueios.');
+  if(accuracy>=50&&shots)strengths.push('Boa pontaria: '+accuracy+'% das finalizações no alvo.');
+  if((c.assistencia||0)>=2)strengths.push('Criação coletiva: '+c.assistencia+' assistências registradas.');
+  if(ga>=3){weaknesses.push('Defesa vazou: '+ga+' gols sofridos.');recs.push('Treinar defesa 5×4 e retorno após perda de bola.')}
+  if(shots&&conversion<15){weaknesses.push('Conversão baixa: '+conversion+'% das finalizações viraram gol.');recs.push('Treino de finalização do pivô e chegada no segundo poste.')}
+  if(shots<6){weaknesses.push('Pouca finalização registrada ('+shots+').');recs.push('Aumentar volume de chute e presença do pivô na área.')}
+  if(losses>=8){weaknesses.push('Muitas perdas/passes errados: '+losses+'.');recs.push('Saída de pressão com apoio curto e passe de segurança do fixo.')}
+  if(fouls>=6){weaknesses.push('Faltas acumuladas em nível de risco: '+fouls+' (a partir da 6ª, tiro livre direto).');recs.push('Marcação sem bote: cercar, atrasar e proteger o meio.')}
+  if(yellows||reds){weaknesses.push('Disciplina: '+yellows+' amarelo(s) e '+reds+' vermelho(s).');recs.push('Revisar lances dos cartões e controlar entradas por trás.')}
+  if(!strengths.length)strengths.push('Equipe competiu e gerou dados para evolução; manter registro completo do scout.');
+  if(!weaknesses.length)weaknesses.push('Sem alerta grave nos números registrados.');
+  if(!recs.length)recs.push('Manter o padrão e evoluir rotação 3-1 e bola parada.');
+  const ids=[...new Set(scout.map(x=>x.player_id))];
+  const ranking=ids.map(id=>({id,p:playerById(id),rating:playerRating(id),c:scoutCounts(id)}))
+    .filter(r=>r.p).sort((a,b)=>b.rating-a.rating);
+  const mvp=ranking[0];
+  const periods=[1,2].map(per=>({per,gf:events.filter(e=>e.kind==='gol'&&e.period===per).length,
+    ga:events.filter(e=>e.kind==='gol_contra'&&e.period===per).length,
+    fouls:scout.filter(x=>x.action==='falta_cometida'&&x.period===per).length}));
+  const verdict=grade>=8?'Atuação forte, padrão de equipe que briga na parte de cima.':
+    grade>=6.5?'Atuação positiva, com ajustes pontuais para subir de nível.':
+    grade>=5?'Atuação equilibrada: o resultado e os números pedem correção de detalhes.':
+    'Atuação abaixo do esperado: prioridade é corrigir defesa, disciplina e tomada de decisão.';
+  const text=[`Análise — Campo Bom ${gf} × ${ga} ${titleName(cur.opponent)}`,
+    `Nota da equipe: ${grade.toFixed(1)}/10 · ${result}`,verdict,'',
+    `Finalizações: ${shots} (${onTarget} no alvo, ${accuracy}% de pontaria, ${conversion}% de conversão)`,
+    `Faltas: ${fouls} · Cartões: ${yellows} amarelo(s), ${reds} vermelho(s)`,
+    `Ações defensivas: ${defensive} · Perdas/passes errados: ${losses}`,
+    mvp?`Destaque: ${displayNick(mvp.p.nickname)||titleName(mvp.p.full_name)} (nota ${mvp.rating.toFixed(1)})`:'',
+    '','Pontos fortes:',...strengths.map(x=>'- '+x),'','Pontos de atenção:',...weaknesses.map(x=>'- '+x),
+    '','Próximo treino:',...recs.map(x=>'- '+x)].filter(Boolean).join('\n');
+  return{match_id:cur.id,gf,ga,grade,result,verdict,shots,onTarget,accuracy,conversion,fouls,
+    yellows,reds,defensive,losses,strengths,weaknesses,recs,ranking,periods,text,generated_at:new Date().toISOString()};
+}
+function bar(label,value,max,suffix=''){
+  const pct=max?Math.min(100,Math.round(value/max*100)):0;
+  return `<div class="analysisBar"><span>${label}</span><div class="progressWrap"><div class="progressBar" style="width:${pct}%"></div></div><b>${value}${suffix}</b></div>`;
+}
+function renderAnalysis(generate){
+  if(!cur)return msg('Escolha uma partida primeiro.',true);
+  const a=buildAnalysis();lastAnalysis=a;
+  localStorage.setItem('tecnico-analise-'+cur.id,JSON.stringify(a));
+  $('#analysisOut').innerHTML=`
+   <div class="card analysisHero"><div><span class="badge">Nota da equipe</span>
+     <div class="analysisGrade">${a.grade.toFixed(1)}<small>/10</small></div>
+     <h2>Campo Bom ${a.gf} × ${a.ga} ${esc(titleName(cur.opponent))}</h2>
+     <p>${esc(a.verdict)}</p></div>
+     <div class="analysisStats">
+       ${bar('Finalizações',a.shots,Math.max(10,a.shots))}
+       ${bar('Pontaria',a.accuracy,100,'%')}${bar('Conversão',a.conversion,100,'%')}
+       ${bar('Ações defensivas',a.defensive,Math.max(12,a.defensive))}
+       ${bar('Faltas',a.fouls,10)}${bar('Perdas',a.losses,Math.max(10,a.losses))}
+     </div></div>
+   <div class="grid analysisGrid">
+     <div class="card"><h2>✅ Pontos fortes</h2><ul>${a.strengths.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul></div>
+     <div class="card"><h2>⚠ Pontos de atenção</h2><ul>${a.weaknesses.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
+       <p><b>Disciplina:</b> ${a.fouls} falta(s), ${a.yellows} amarelo(s), ${a.reds} vermelho(s).</p></div>
+     <div class="card"><h2>🏋 Próximo treino</h2><ul>${a.recs.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
+       <button class="small" data-goto-tab="quadra">Abrir quadra de treino</button></div>
+     <div class="card"><h2>Tempos</h2>${a.periods.map(p=>`<div class="listItem"><span>${p.per}º tempo</span><b>${p.gf} × ${p.ga} · ${p.fouls} falta(s)</b></div>`).join('')}</div>
+   </div>
+   <div class="card"><h2>Notas dos jogadores</h2>
+     ${a.ranking.length?a.ranking.map((r,i)=>`<div class="listItem"><span>${i===0?'⭐ ':''}<b>${esc(displayNick(r.p.nickname)||titleName(r.p.full_name))}</b>
+       <small> ${esc(r.p.position||'')} · ${r.c.gol||0} gol(s), ${r.c.assistencia||0} assistência(s), ${(r.c.defesa||0)+(r.c.desarme||0)} ação(ões) defensiva(s)</small></span>
+       <b class="rating">${r.rating.toFixed(1)}</b></div>`).join(''):'<p class="mut">Sem scout registrado: notas individuais aparecem após lançar ações na aba Scout.</p>'}
+   </div>`;
+  $$('#analysisOut [data-goto-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.gotoTab));
+  if(generate)msg('Análise gerada ✓');
+}
+async function saveAnalysis(){
+  if(!cur)return msg('Escolha uma partida primeiro.',true);
+  const a=lastAnalysis&&lastAnalysis.match_id===cur.id?lastAnalysis:buildAnalysis();lastAnalysis=a;
+  localStorage.setItem('tecnico-analise-'+cur.id,JSON.stringify(a));
+  try{
+    await api('/rest/v1/match_analyses?on_conflict=match_id',{method:'POST',
+      headers:{Prefer:'resolution=merge-duplicates,return=representation'},
+      body:JSON.stringify({match_id:cur.id,grade:+a.grade.toFixed(2),summary:a,report:a.text})});
+    msg('Análise salva no servidor ✓');
+  }catch(e){msg('Análise salva neste aparelho. Para salvar no servidor, aplique a migração v3.',true)}
+}
+
 document.addEventListener('DOMContentLoaded',init);
