@@ -205,6 +205,35 @@ const playerById=id=>data.players.find(p=>p.id===id);
 const staffById=id=>data.staff.find(s=>s.id===id);
 const isGk=p=>p&&(p.position==='Goleiro');
 
+
+/* v8 Football Manager: nota, estrelas, condição e profundidade */
+function fmRating(p){const miss=playerPending(p).length;let r=62+(p.position?10:0)+(squadNames(p.id)?8:0)+(shirtNum(p.id)?5:0)+(p.dominant_foot?3:0)+(p.fgfs_id&&p.cbfs_id?4:0)-miss*4;
+ if(p.status==='lesionado')r-=12; if(p.status==='suspenso')r-=8; if(p.status==='inativo')r-=20;
+ try{if(typeof scout!=='undefined'&&scout.some(x=>x.player_id===p.id))r=Math.round((r+playerRating(p.id)*10)/2)}catch(e){}
+ return Math.max(40,Math.min(99,r))}
+function fmStars(p){const n=Math.max(1,Math.min(5,Math.round((fmRating(p)-50)/10)));return '★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(0,5-n)}
+function fmCondition(p){return p.status==='ativo'?100:p.status==='lesionado'?35:p.status==='suspenso'?70:20}
+function fmPanel(p){const r=fmRating(p),cls=r>=80?'elite':r>=72?'good':r>=64?'mid':'low';
+ const attrs=[['Téc',p.position?72:55],['Fís',fmCondition(p)],['Men',p.status==='ativo'?78:55],['Cad',100-playerPending(p).length*25]];
+ return `<div class="fmCard"><div class="fmOvr ${cls}"><b>${r}</b><span>${esc((p.position||'—').slice(0,3).toUpperCase())}</span></div>
+ <div class="fmMeta"><div class="fmStars" aria-label="Avaliação">${fmStars(p)}</div>
+ <div class="fmBars">${attrs.map(([l,v])=>`<div class="fmBar"><span>${l}</span><i><em style="width:${v}%"></em></i><b>${v}</b></div>`).join('')}</div>
+ <div class="fmCond"><span>Condição</span><i><em style="width:${fmCondition(p)}%"></em></i><b>${fmCondition(p)}%</b></div></div></div>`}
+function renderFmDepth(){const el=$('#fmDepth');if(!el)return;const act=data.players.filter(p=>!isInactive(p));
+ if(!act.length){el.innerHTML='<div class="empty">Cadastre jogadores para ver profundidade, melhores por posição e relatório da comissão.</div>';return}
+ const depth=POS_ORDER.map(pos=>{const ps=act.filter(p=>p.position===pos).sort((a,b)=>fmRating(b)-fmRating(a));
+  const lvl=ps.length>=4?'Excelente':ps.length===3?'Muito bom':ps.length===2?'Bom':ps.length===1?'Atenção':'Crítico';
+  return `<div class="fmDepthRow"><div>${posIcon(pos)}<b>${pos}</b><small>${ps.length} opção(ões)</small></div>
+  <div class="fmDepthNames">${ps.slice(0,4).map(p=>`<span>${esc(displayNick(p.nickname)||titleName(p.full_name))} <b>${fmRating(p)}</b></span>`).join('')||'<span class="mut">Sem jogador</span>'}</div>
+  <span class="badge ${ps.length>=2?'ok':ps.length===1?'warn':'red'}">${lvl}</span></div>`}).join('');
+ const best=[...act].sort((a,b)=>fmRating(b)-fmRating(a)).slice(0,5);
+ const weak=POS_ORDER.filter(pos=>act.filter(p=>p.position===pos).length<2);
+ el.innerHTML=`<div class="fmReport"><div><h3>⭐ Melhores avaliados</h3>${best.map((p,i)=>`<div class="fmBest"><span>${i+1}. ${esc(displayNick(p.nickname)||titleName(p.full_name))}</span><b>${fmRating(p)}</b><small>${esc(p.position||'Sem posição')}</small></div>`).join('')}</div>
+ <div><h3>🧭 Opinião da comissão</h3><p>${weak.length?'Reforçar / completar: <b>'+weak.join(', ')+'</b> (menos de 2 opções ativas).':'Profundidade mínima atendida em todas as posições.'}</p>
+ <p class="mut">Nota do card combina cadastro completo, posição, equipe, número, condição e scout da partida quando houver. Complete os cadastros para a avaliação ficar mais fiel.</p>
+ <div class="btnRow wrap"><button class="small" data-goto-tab="elenco">Ver elenco</button><button class="small ghost" data-goto-tab="scout">Abrir scout</button><button class="small ghost" data-goto-tab="quadra">Montar quinteto</button></div></div></div>
+ <h3>Profundidade por posição</h3>${depth}`}
+
 function renderHome(){
   const activePlayers=data.players.filter(p=>!isInactive(p));
   const gks=activePlayers.filter(isGk).length;
@@ -231,6 +260,7 @@ function renderHome(){
   if(gks<2&&activePlayers.length)alerts.push('🧤 Elenco com menos de 2 goleiros cadastrados.');
   $('#alerts').innerHTML=alerts.length?alerts.map(a=>'<div class="listItem">'+a+'</div>').join('')
     :'<p class="mut">Nenhum aviso no momento.</p>';
+  renderFmDepth();
 }
 
 /* ---------- elenco ---------- */
@@ -265,6 +295,7 @@ function renderPlayers(){
   const byName=(a,b)=>titleName(a.full_name).localeCompare(titleName(b.full_name),'pt-BR');
   if(sort==='nome')list.sort(byName);
   else if(sort==='numero')list.sort((a,b)=>(shirtNum(a.id)||999)-(shirtNum(b.id)||999)||byName(a,b));
+  else if(sort==='nota')list.sort((a,b)=>fmRating(b)-fmRating(a)||byName(a,b));
   else if(sort==='pendencias')list.sort((a,b)=>playerPending(b).length-playerPending(a).length||byName(a,b));
   else list.sort((a,b)=>((POS_ORDER.indexOf(a.position)+1||99)-(POS_ORDER.indexOf(b.position)+1||99))||byName(a,b));
   const cnt=$('#elencoCount');
@@ -284,7 +315,7 @@ function renderPlayers(){
     ${p.dominant_foot?'<span class="tag">Pé '+esc(p.dominant_foot)+'</span>':''}
     ${p.fgfs_id?'<span class="tag">FGFS '+esc(p.fgfs_id)+'</span>':''}
     ${p.cbfs_id?'<span class="tag">CBFS '+esc(p.cbfs_id)+'</span>':''}
-    ${miss.length?'<span class="tag pendingTag">Falta: '+esc(miss.join(', '))+'</span>':'<span class="tag">Cadastro completo ✓</span>'}</div>
+    ${miss.length?'<span class="tag pendingTag">Falta: '+esc(miss.join(', '))+'</span>':'<span class="tag">Cadastro completo ✓</span>'}</div>${fmPanel(p)}
     ${canEdit?`<div class="quickEdit"><span class="qLabel">Edição rápida — salva ao alterar</span>
       <select data-action="quick-position" data-id="${p.id}" aria-label="Posição de ${esc(titleName(p.full_name))}">
         <option value="">Posição…</option>

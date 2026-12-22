@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=7"></head>
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=8"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -49,10 +49,11 @@
 
     <!-- RESUMO -->
     <section id="tab-resumo" class="tab">
-      <div class="hero"><div class="rot">Prancheta da comissão</div>
+      <div class="hero fmHero"><div class="rot">⚽ Manager · Central da comissão</div>
         <div class="big" id="heroTitle">Campo Bom Futsal</div>
         <div id="heroSub">Elenco, convocação e jogo em um só lugar.</div></div>
       <div class="grid kpis" id="kpis"></div>
+      <div class="card fmPanel"><div class="cardHead"><h2>📋 Relatório do elenco</h2><span class="badge fmBadge">Estilo Football Manager</span></div><div id="fmDepth"></div></div>
       <div class="card"><h2>Próxima partida</h2><div id="nextMatch"></div></div>
       <div class="card"><h2>Avisos</h2><div id="alerts"></div></div>
       <div class="card" id="summaryCard"><h2>Custo por equipe</h2>
@@ -256,7 +257,7 @@
           <div><label>Equipe<select id="filterSquad"><option value="">Todas</option></select></label></div>
           <div><label>Posição<select id="filterPosition"><option value="">Todas</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Universal</option><option value="__sem">Sem posição</option></select></label></div>
           <div><label>Status<select id="filterStatus"><option value="__ativos" selected>Ativos (sem inativos)</option><option value="ativo">Só ativo</option><option value="lesionado">Lesionado</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option><option value="">Todos (inclui inativos)</option></select></label></div>
-          <div><label>Ordenar por<select id="sortPlayers"><option value="posicao">Posição</option><option value="nome">Nome</option><option value="numero">Número</option><option value="pendencias">Pendências primeiro</option></select></label></div>
+          <div><label>Ordenar por<select id="sortPlayers"><option value="posicao">Posição</option><option value="nome">Nome</option><option value="numero">Número</option><option value="nota">Nota do card (maior)</option><option value="pendencias">Pendências primeiro</option></select></label></div>
         </div>
         <div class="chips" id="elencoChips" role="group" aria-label="Filtrar elenco">
           <button type="button" class="chip on" data-elenco-filter="todos">Todos</button>
@@ -367,5 +368,5 @@
 </main>
 <footer>App técnico separado do financeiro · Mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body></html>

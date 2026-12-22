@@ -274,3 +274,35 @@ body.dark .legendItem{color:var(--txt)}
 .rating{font-size:22px;color:var(--navy,#0a1f44)}
 @media(max-width:700px){.quickGrid{grid-template-columns:1fr}.analysisHero{grid-template-columns:1fr}.token{width:62px;height:62px;margin:-31px 0 0 -31px}.scoutActions{grid-template-columns:repeat(2,1fr)}.toolGrid{grid-template-columns:repeat(2,1fr)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* v8 tema Football Manager */
+:root{--fm:#120826;--fm2:#24104d;--fm3:#3b1470;--fmAcc:#00e5a0;--fmGold:#ffd400}
+body{background:radial-gradient(1000px 500px at 80% -10%,#3b147055,transparent),var(--bg)}
+.hero.fmHero{background:linear-gradient(120deg,var(--fm),var(--fm2) 55%,#7a0d14);border:1px solid #ffffff22;box-shadow:0 18px 40px #12082633}
+.fmPanel{border-top:5px solid var(--fm3)}
+.fmBadge{background:var(--fm);color:var(--fmAcc)}
+.playerCard{position:relative;overflow:hidden;background:linear-gradient(160deg,var(--card),var(--card) 65%,#efe9ff)}
+body.dark .playerCard{background:linear-gradient(160deg,#1a1240,#141f3d 70%)}
+.playerCard:before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:linear-gradient(var(--fmAcc),var(--fm3),var(--red))}
+.fmCard{display:flex;gap:12px;align-items:stretch;margin-top:12px;background:linear-gradient(135deg,var(--fm),var(--fm2));color:#fff;border-radius:14px;padding:11px}
+.fmOvr{width:66px;flex:0 0 66px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ffffff14;border:1px solid #ffffff33}
+.fmOvr b{font-size:34px;line-height:1}.fmOvr span{font-weight:900;letter-spacing:.08em;color:var(--fmAcc)}
+.fmOvr.elite b{color:var(--fmGold)}.fmOvr.good b{color:var(--fmAcc)}.fmOvr.mid b{color:#fff}.fmOvr.low b{color:#ffb3b8}
+.fmMeta{flex:1;min-width:0}.fmStars{color:var(--fmGold);letter-spacing:2px;font-size:17px}
+.fmBars{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;margin-top:6px}
+.fmBar,.fmCond{display:grid;grid-template-columns:30px 1fr 30px;gap:6px;align-items:center;font-size:12px}
+.fmBar i,.fmCond i{height:7px;background:#ffffff2b;border-radius:99px;overflow:hidden;display:block}
+.fmBar em,.fmCond em{display:block;height:100%;background:linear-gradient(90deg,var(--fmAcc),var(--fmGold));border-radius:99px}
+.fmCond{grid-template-columns:58px 1fr 36px;margin-top:8px}
+.fmReport{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.fmBest{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.fmBest span{flex:1;font-weight:700}.fmBest b{font-size:22px;color:var(--fm3)}body.dark .fmBest b{color:var(--fmAcc)}
+.fmDepthRow{display:grid;grid-template-columns:150px 1fr auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.fmDepthRow small{display:block;color:var(--mut)}
+.fmDepthNames{display:flex;flex-wrap:wrap;gap:7px}.fmDepthNames span{background:#efe9ff;color:var(--fm);border-radius:99px;padding:5px 10px;font-size:13px}
+body.dark .fmDepthNames span{background:#24104d;color:#fff}
+#nav button.on{box-shadow:inset 0 0 0 1px #00e5a055}
+.scoutPlayer,.scoutAction{border:2px solid #3b147033}
+.scoutPlayer.on{background:linear-gradient(135deg,var(--fm),var(--fm2));color:#fff}
+.kpi{border-top:4px solid var(--fm3)}
+@media(max-width:700px){.fmReport{grid-template-columns:1fr}.fmDepthRow{grid-template-columns:1fr auto}.fmDepthNames{grid-column:1/-1}.fmBars{grid-template-columns:1fr}}
