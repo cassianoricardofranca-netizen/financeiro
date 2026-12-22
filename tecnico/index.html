@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css"></head>
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=3"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -35,24 +35,34 @@
 
   <!-- APP -->
   <div id="app" hidden>
-    <nav id="nav" aria-label="Telas do app técnico"></nav>
+    <aside id="sidebar">
+      <div class="sideBrand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
+        <div><strong>Técnico</strong><span>Campo Bom Futsal</span></div></div>
+      <nav id="nav" aria-label="Telas do app técnico"></nav>
+      <div class="sideFoot"><span id="sideWho"></span>
+        <span>Mesmo login do financeiro</span>
+        <div class="sideBtns"><button class="iconBtn" id="sideTema">◐ Tema</button>
+        <button class="iconBtn" id="sideLogout">Sair</button></div></div>
+    </aside>
     <div id="banner"></div>
     <p id="msg" role="alert"></p>
 
-    <!-- INÍCIO -->
-    <section id="tab-inicio" class="tab">
+    <!-- RESUMO -->
+    <section id="tab-resumo" class="tab">
       <div class="hero"><div class="rot">Prancheta da comissão</div>
         <div class="big" id="heroTitle">Campo Bom Futsal</div>
         <div id="heroSub">Elenco, convocação e jogo em um só lugar.</div></div>
       <div class="grid kpis" id="kpis"></div>
       <div class="card"><h2>Próxima partida</h2><div id="nextMatch"></div></div>
       <div class="card"><h2>Avisos</h2><div id="alerts"></div></div>
+      <div class="card" id="summaryCard"><h2>Custo por equipe</h2>
+        <div id="summary" class="cards"></div></div>
     </section>
 
     <!-- PARTIDA -->
     <section id="tab-partida" class="tab" hidden>
       <div class="card"><div class="cardHead"><h2>Partidas</h2>
-        <button class="small" data-open="formMatchWrap">+ Nova partida</button></div>
+        <button class="small" data-action="open-details" data-target="formMatchWrap">+ Nova partida</button></div>
         <div id="matches" class="list"></div>
         <details id="formMatchWrap"><summary>Nova / editar partida</summary>
         <form id="formMatch">
@@ -254,9 +264,6 @@
         <label class="check"><input name="paid" type="checkbox"> Já pago (lança direto no financeiro)</label>
         <button class="wide">Salvar custo</button></form></details></div></section>
 
-    <section id="tab-resumo" class="tab" hidden><div class="card"><h2>Custo por equipe</h2>
-      <div id="summary" class="cards"></div></div></section>
-
     <!-- ADMIN (presidente) -->
     <section id="tab-admin" class="tab" hidden>
       <div class="card"><h2>Painel do presidente</h2>
@@ -270,5 +277,5 @@
 </main>
 <footer>App técnico separado do financeiro · mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body></html>
