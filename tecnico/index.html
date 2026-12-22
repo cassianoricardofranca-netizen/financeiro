@@ -1,52 +1,95 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'">
-<title>Técnico Campo Bom</title><link rel="stylesheet" href="app.css"></head>
-<body><header><h1>⚽ Técnico Campo Bom</h1><span id="who"></span></header>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1f44">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Técnico CECB">
+<link rel="apple-touch-icon" href="../icon.svg"><link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, acordos e custos da comissão técnica.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Técnico Campo Bom Futsal</title><link rel="stylesheet" href="app.css"></head>
+<body>
+<header><div class="logoWrap"><img class="logoClube" src="../logo-clube.webp" alt="Clube Esportivo Campo Bom Futsal">
+<div><h1>Técnico</h1><p>Comissão técnica · elenco e acordos · temporada 2027</p></div></div>
+<button class="ghost small" id="tema" title="Tema escuro/claro" aria-label="Alternar tema">🌙</button></header>
 <main>
-<section id="login"><h2>Entrar</h2><p>Mesmo login do financeiro.</p>
-<label>E-mail<input id="email" type="email" autocomplete="username"></label>
+<section id="login" class="card loginCard">
+<img class="logoLogin" src="../logo-clube.webp" alt="Clube Esportivo Campo Bom Futsal">
+<h2>Acesso da comissão</h2><p class="mut">Mesmo login do financeiro. Permissões validadas no servidor (RLS) — comissão não vê dados privados nem valores.</p>
+<label>E-mail<input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="seu@email.com"></label>
 <label>Senha<input id="password" type="password" autocomplete="current-password"></label>
-<button id="btnLogin">Entrar</button><p id="loginMsg" role="alert"></p></section>
+<button id="btnLogin" class="wide">Entrar</button><p id="loginMsg" class="err" role="alert"></p>
+<p class="mut">Atalho no celular: Android/Chrome → menu ⋮ → “Adicionar à tela inicial”.</p></section>
+
 <section id="app" hidden>
-<nav><button data-tab="elenco">Elenco</button><button data-tab="acordos" class="staff">Acordos</button>
-<button data-tab="custos" class="staff">Custos</button><button data-tab="resumo">Resumo</button>
-<button id="btnLogout">Sair</button></nav>
-<div id="tab-elenco" class="tab"><h2>Elenco</h2>
-<input id="search" placeholder="Buscar nome/apelido/posição">
-<select id="filterSquad"><option value="">Todas equipes</option></select>
-<div id="players"></div>
-<details><summary>Novo jogador</summary><form id="formPlayer">
-<label>Nome*<input name="full_name" required></label><label>Apelido<input name="nickname"></label>
-<label>Posição<input name="position"></label>
-<label>Pé<select name="dominant_foot"><option value="">—</option><option>direito</option><option>esquerdo</option><option>ambos</option></select></label>
-<label>Equipe<select name="squad_id" id="playerSquad"></select></label>
-<label>Número<input name="shirt_number" type="number" min="1" max="99"></label>
-<label>ID FGFS<input name="fgfs_id"></label><label>ID CBFS<input name="cbfs_id"></label>
-<div class="private"><h3>Privado (presidente/admin)</h3>
-<label>Nascimento<input name="birth_date" type="date"></label><label>CPF<input name="cpf"></label>
-<label>RG<input name="rg"></label><label>Filiação<input name="parent_names"></label>
-<label>WhatsApp<input name="whatsapp"></label><label>Chave Pix<input name="pix_key"></label>
-<label><input name="image_authorization" type="checkbox"> Autorização de imagem</label></div>
-<button>Salvar jogador</button></form></details></div>
-<div id="tab-acordos" class="tab" hidden><h2>Acordos</h2><div id="agreements"></div>
-<details><summary>Novo acordo</summary><form id="formAgreement">
+<div class="card userBar"><div><b id="who"></b><div class="mut" id="atualizado"></div></div>
+<button class="ghost small" id="btnLogout">Sair</button></div>
+
+<div class="hero"><div class="rot">📋 Prancheta da comissão</div>
+<div class="big" id="heroTitle">Elenco Campo Bom</div>
+<div class="heroSub" id="heroSub">Adulto + Sub-20 · base forte, futuro garantido</div>
+<div class="fundamentos" aria-label="Fundamentos">
+<span class="fund"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2.4"/><path d="M7 17 L17 7" stroke-dasharray="3 3"/><path d="M13 7h4v4"/></svg>Passe</span>
+<span class="fund"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2.4"/><path d="M7 17 L18 6"/><path d="M18 6l-4 .5M18 6l-.5 4"/></svg>Chute</span>
+<span class="fund"><svg viewBox="0 0 24 24"><path d="M3 19c4-8 6 2 9-6s5-4 9-7"/><circle cx="3" cy="19" r="2"/></svg>Drible</span>
+<span class="fund"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Marcação</span>
+<span class="fund"><svg viewBox="0 0 24 24"><path d="M4 20V8a8 8 0 0 1 16 0v12"/><path d="M4 14h16M12 8v12"/></svg>Goleiro</span>
+<span class="fund"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Treino</span>
+<span class="fund"><svg viewBox="0 0 24 24"><path d="M12 3l5 14H7z"/><path d="M5 21h14M9.5 12h5"/></svg>Cone</span>
+<span class="fund"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><circle cx="9" cy="10" r="1.6"/><circle cx="15" cy="14" r="1.6"/><path d="M9 10l4 3" stroke-dasharray="2 2"/></svg>Tática</span>
+</div></div>
+
+<div class="grid kpis">
+<div class="card kpi"><span>👥 Jogadores</span><b id="kpiPlayers">—</b></div>
+<div class="card kpi"><span>🏆 Equipes</span><b id="kpiSquads">—</b></div>
+<div class="card kpi staff"><span>🤝 Acordos ativos</span><b id="kpiAgreements">—</b></div>
+<div class="card kpi staff"><span>💸 Custos lançados</span><b id="kpiCosts">—</b></div>
+</div>
+
+<nav aria-label="Telas do app técnico">
+<button data-tab="elenco" class="on">👥 Elenco</button>
+<button data-tab="acordos" class="staff">🤝 Acordos</button>
+<button data-tab="custos" class="staff">🧾 Custos</button>
+<button data-tab="resumo">📊 Resumo</button></nav>
+
+<div id="tab-elenco" class="tab card"><h2>👥 Elenco</h2>
+<div class="row"><div><label>Buscar<input id="search" placeholder="Nome, apelido ou posição"></label></div>
+<div><label>Equipe<select id="filterSquad"><option value="">Todas equipes</option></select></label></div></div>
+<div id="players" class="cards"></div>
+<details><summary>➕ Novo jogador</summary><form id="formPlayer">
+<div class="row"><div><label>Nome*<input name="full_name" required></label></div><div><label>Apelido<input name="nickname"></label></div></div>
+<div class="row"><div><label>Posição<select name="position"><option value="">—</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Universal</option></select></label></div>
+<div><label>Pé dominante<select name="dominant_foot"><option value="">—</option><option>direito</option><option>esquerdo</option><option>ambos</option></select></label></div></div>
+<div class="row"><div><label>Equipe<select name="squad_id" id="playerSquad"></select></label></div>
+<div><label>Número da camisa<input name="shirt_number" type="number" min="1" max="99"></label></div></div>
+<div class="row"><div><label>ID FGFS<input name="fgfs_id"></label></div><div><label>ID CBFS<input name="cbfs_id"></label></div></div>
+<div class="private"><h3>🔒 Privado (presidente/admin)</h3>
+<div class="row"><div><label>Nascimento<input name="birth_date" type="date"></label></div><div><label>CPF<input name="cpf" inputmode="numeric"></label></div></div>
+<div class="row"><div><label>RG<input name="rg"></label></div><div><label>Filiação<input name="parent_names"></label></div></div>
+<div class="row"><div><label>WhatsApp<input name="whatsapp" inputmode="tel"></label></div><div><label>Chave Pix<input name="pix_key"></label></div></div>
+<label class="check"><input name="image_authorization" type="checkbox"> Autorização de imagem</label></div>
+<button class="wide">Salvar jogador</button></form></details></div>
+
+<div id="tab-acordos" class="tab card" hidden><h2>🤝 Acordos</h2><p class="mut">Parcelas geram previsão a pagar no financeiro, sem duplicar.</p><div id="agreements" class="cards"></div>
+<details><summary>➕ Novo acordo</summary><form id="formAgreement">
 <label>Jogador<select name="player_id" class="playerSelect"></select></label>
-<label>Mensal R$<input name="monthly_amount" type="number" step="0.01" min="0" value="0"></label>
-<label>Ajuda R$<input name="allowance_amount" type="number" step="0.01" min="0" value="0"></label>
-<label>Vencimento dia<input name="due_day" type="number" min="1" max="28" value="5"></label>
-<label>Início<input name="starts_on" type="date" required></label>
-<label>Fim<input name="ends_on" type="date" required></label>
-<button>Salvar e gerar parcelas no financeiro</button></form></details></div>
-<div id="tab-custos" class="tab" hidden><h2>Custos eventuais</h2><div id="costs"></div>
-<details><summary>Novo custo</summary><form id="formCost">
+<div class="row"><div><label>Mensal R$<input name="monthly_amount" type="number" step="0.01" min="0" value="0"></label></div>
+<div><label>Ajuda de custo R$<input name="allowance_amount" type="number" step="0.01" min="0" value="0"></label></div>
+<div><label>Vencimento (dia)<input name="due_day" type="number" min="1" max="28" value="5"></label></div></div>
+<div class="row"><div><label>Início<input name="starts_on" type="date" required></label></div>
+<div><label>Fim<input name="ends_on" type="date" required></label></div></div>
+<button class="wide">Salvar e gerar parcelas no financeiro</button></form></details></div>
+
+<div id="tab-custos" class="tab card" hidden><h2>🧾 Custos eventuais</h2><div id="costs" class="cards"></div>
+<details><summary>➕ Novo custo</summary><form id="formCost">
 <label>Jogador<select name="player_id" class="playerSelect"></select></label>
-<label>Tipo<select name="kind"><option>transporte</option><option>alimentacao</option><option>exame</option><option>material</option><option>outro</option></select></label>
+<div class="row"><div><label>Tipo<select name="kind"><option value="transporte">🚌 Transporte</option><option value="alimentacao">🍽️ Alimentação</option><option value="exame">🩺 Exame</option><option value="material">👟 Material</option><option value="outro">📌 Outro</option></select></label></div>
+<div><label>Valor R$<input name="amount" type="number" step="0.01" min="0" required></label></div>
+<div><label>Data<input name="cost_date" type="date" required></label></div></div>
 <label>Descrição<input name="description" required></label>
-<label>Valor R$<input name="amount" type="number" step="0.01" min="0" required></label>
-<label>Data<input name="cost_date" type="date" required></label>
-<label><input name="paid" type="checkbox"> Já pago (lança no financeiro)</label>
-<button>Salvar custo</button></form></details></div>
-<div id="tab-resumo" class="tab" hidden><h2>Custo por equipe</h2><div id="summary"></div></div>
+<label class="check"><input name="paid" type="checkbox"> Já pago (lança direto no financeiro)</label>
+<button class="wide">Salvar custo</button></form></details></div>
+
+<div id="tab-resumo" class="tab card" hidden><h2>📊 Custo por equipe</h2><div id="summary" class="cards"></div></div>
 <p id="msg" role="alert"></p></section></main>
+<footer>App técnico separado do financeiro · mesmo login e backend · Campo Bom Futsal</footer>
 <script src="app.js"></script></body></html>
