@@ -1,0 +1,52 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'">
+<title>Técnico Campo Bom</title><link rel="stylesheet" href="app.css"></head>
+<body><header><h1>⚽ Técnico Campo Bom</h1><span id="who"></span></header>
+<main>
+<section id="login"><h2>Entrar</h2><p>Mesmo login do financeiro.</p>
+<label>E-mail<input id="email" type="email" autocomplete="username"></label>
+<label>Senha<input id="password" type="password" autocomplete="current-password"></label>
+<button id="btnLogin">Entrar</button><p id="loginMsg" role="alert"></p></section>
+<section id="app" hidden>
+<nav><button data-tab="elenco">Elenco</button><button data-tab="acordos" class="staff">Acordos</button>
+<button data-tab="custos" class="staff">Custos</button><button data-tab="resumo">Resumo</button>
+<button id="btnLogout">Sair</button></nav>
+<div id="tab-elenco" class="tab"><h2>Elenco</h2>
+<input id="search" placeholder="Buscar nome/apelido/posição">
+<select id="filterSquad"><option value="">Todas equipes</option></select>
+<div id="players"></div>
+<details><summary>Novo jogador</summary><form id="formPlayer">
+<label>Nome*<input name="full_name" required></label><label>Apelido<input name="nickname"></label>
+<label>Posição<input name="position"></label>
+<label>Pé<select name="dominant_foot"><option value="">—</option><option>direito</option><option>esquerdo</option><option>ambos</option></select></label>
+<label>Equipe<select name="squad_id" id="playerSquad"></select></label>
+<label>Número<input name="shirt_number" type="number" min="1" max="99"></label>
+<label>ID FGFS<input name="fgfs_id"></label><label>ID CBFS<input name="cbfs_id"></label>
+<div class="private"><h3>Privado (presidente/admin)</h3>
+<label>Nascimento<input name="birth_date" type="date"></label><label>CPF<input name="cpf"></label>
+<label>RG<input name="rg"></label><label>Filiação<input name="parent_names"></label>
+<label>WhatsApp<input name="whatsapp"></label><label>Chave Pix<input name="pix_key"></label>
+<label><input name="image_authorization" type="checkbox"> Autorização de imagem</label></div>
+<button>Salvar jogador</button></form></details></div>
+<div id="tab-acordos" class="tab" hidden><h2>Acordos</h2><div id="agreements"></div>
+<details><summary>Novo acordo</summary><form id="formAgreement">
+<label>Jogador<select name="player_id" class="playerSelect"></select></label>
+<label>Mensal R$<input name="monthly_amount" type="number" step="0.01" min="0" value="0"></label>
+<label>Ajuda R$<input name="allowance_amount" type="number" step="0.01" min="0" value="0"></label>
+<label>Vencimento dia<input name="due_day" type="number" min="1" max="28" value="5"></label>
+<label>Início<input name="starts_on" type="date" required></label>
+<label>Fim<input name="ends_on" type="date" required></label>
+<button>Salvar e gerar parcelas no financeiro</button></form></details></div>
+<div id="tab-custos" class="tab" hidden><h2>Custos eventuais</h2><div id="costs"></div>
+<details><summary>Novo custo</summary><form id="formCost">
+<label>Jogador<select name="player_id" class="playerSelect"></select></label>
+<label>Tipo<select name="kind"><option>transporte</option><option>alimentacao</option><option>exame</option><option>material</option><option>outro</option></select></label>
+<label>Descrição<input name="description" required></label>
+<label>Valor R$<input name="amount" type="number" step="0.01" min="0" required></label>
+<label>Data<input name="cost_date" type="date" required></label>
+<label><input name="paid" type="checkbox"> Já pago (lança no financeiro)</label>
+<button>Salvar custo</button></form></details></div>
+<div id="tab-resumo" class="tab" hidden><h2>Custo por equipe</h2><div id="summary"></div></div>
+<p id="msg" role="alert"></p></section></main>
+<script src="app.js"></script></body></html>
