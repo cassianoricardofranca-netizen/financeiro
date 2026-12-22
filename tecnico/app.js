@@ -774,6 +774,73 @@ function init(){
   staffDocFields('treinador');
   $('#staffCategory').onchange=e=>staffDocFields(e.target.value);
 
+  // ===== pré-cadastro em lote (colar lista ou CSV) =====
+  const norm=s=>(s||'').toString().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  let importRows=[];
+  function parseImport(){
+    const raw=$('#importText').value||'';
+    const lines=raw.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+    const posMap={goleiro:'Goleiro',fixo:'Fixo',ala:'Ala',pivo:'Pivô',universal:'Universal'};
+    const rows=[];
+    lines.forEach((line,i)=>{
+      const parts=line.split(/[;\t]/).length>1?line.split(/[;\t]/):line.split(',');
+      const cells=parts.map(x=>x.trim());
+      if(i===0&&norm(cells[0]).includes('nome'))return; // cabeçalho
+      // linha simples "Nome - Ala - 7"
+      let [name,nick,pos,squad,num,foot,fgfs,cbfs]=cells;
+      if(cells.length===1&&line.includes(' - ')){
+        const p=line.split(' - ').map(x=>x.trim());name=p[0];
+        p.slice(1).forEach(x=>{if(posMap[norm(x)])pos=x;else if(/^\d{1,2}$/.test(x))num=x;else if(!nick)nick=x});
+      }
+      if(!name)return;
+      rows.push({full_name:name,nickname:nick||null,
+        position:posMap[norm(pos)]||null,
+        squadName:squad||null,
+        shirt_number:num&&/^\d{1,2}$/.test(num)?+num:null,
+        dominant_foot:['direito','esquerdo','ambos'].includes(norm(foot))?norm(foot):null,
+        fgfs_id:fgfs||null,cbfs_id:cbfs||null});
+    });
+    const existing=new Set(data.players.map(p=>norm(p.full_name)));
+    const seen=new Set();
+    rows.forEach(r=>{r.dup=existing.has(norm(r.full_name))||seen.has(norm(r.full_name));seen.add(norm(r.full_name))});
+    return rows;
+  }
+  function showImportPreview(){
+    importRows=parseImport();
+    const ok=importRows.filter(r=>!r.dup),dup=importRows.filter(r=>r.dup);
+    $('#btnImportRun').disabled=!ok.length;
+    $('#importPreview').innerHTML=importRows.length?
+      `<p><b>${ok.length}</b> para pré-cadastrar${dup.length?` · <span class="dup">${dup.length} já cadastrado(s)/repetido(s), serão pulados</span>`:''}</p>
+       <ul>${importRows.map(r=>`<li class="${r.dup?'dup':''}">${esc(r.full_name)}${r.position?' · '+esc(r.position):''}${r.squadName?' · '+esc(r.squadName):''}${r.shirt_number?' · #'+r.shirt_number:''}${r.dup?' (pular)':''}</li>`).join('')}</ul>`
+      :'<p class="mut">Nenhum nome encontrado. Cole a lista ou envie o arquivo.</p>';
+  }
+  $('#btnImportPreview').onclick=showImportPreview;
+  $('#importText').oninput=()=>{$('#btnImportRun').disabled=true};
+  $('#importFile').onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;
+    $('#importText').value=await f.text();showImportPreview();
+  };
+  $('#btnImportRun').onclick=async()=>{
+    const todo=importRows.filter(r=>!r.dup);if(!todo.length)return;
+    const btn=$('#btnImportRun');btn.disabled=true;btn.textContent='Pré-cadastrando…';
+    let done=0;const fails=[];
+    for(const r of todo){
+      try{
+        const[p]=await api('/rest/v1/players',{method:'POST',body:JSON.stringify({
+          full_name:r.full_name,nickname:r.nickname,position:r.position,
+          dominant_foot:r.dominant_foot,fgfs_id:r.fgfs_id,cbfs_id:r.cbfs_id})});
+        const squad=data.squads.find(s=>norm(s.name)===norm(r.squadName))||
+          data.squads.find(s=>s.id===$('#importSquad').value);
+        if(squad&&data.season)await api('/rest/v1/player_squads',{method:'POST',body:JSON.stringify({
+          player_id:p.id,squad_id:squad.id,season_id:data.season.id,shirt_number:r.shirt_number})});
+        done++;
+      }catch(err){fails.push(r.full_name+': '+err.message)}
+    }
+    btn.textContent='Pré-cadastrar agora';
+    msg(done+' jogador(es) pré-cadastrado(s).'+(fails.length?' Falhas: '+fails.join(' | '):''),!!fails.length);
+    await load();showImportPreview();
+  };
+
   $('#formPlayer').onsubmit=async e=>{
     e.preventDefault();const f=fd(e.target);
     try{

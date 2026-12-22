@@ -4,7 +4,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 [hidden]{display:none!important}
 .topbar{position:sticky;top:0;z-index:40;background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;box-shadow:0 4px 16px rgba(10,31,68,.25)}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
-.logo{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:12px;padding:3px;flex:0 0 auto}
+.logo{width:48px;height:48px;object-fit:cover;border-radius:50%;flex:0 0 auto;border:2px solid rgba(255,255,255,.85)}
 .brand strong{display:block;font-size:19px;line-height:1.1}.brand span{font-size:12px;opacity:.85}
 .topActions{display:flex;align-items:center;gap:8px}.who{font-size:13px;opacity:.9;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .iconBtn{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
@@ -13,7 +13,7 @@ main{max-width:1080px;margin:0 auto;padding:14px}
 .card h2{margin:0 0 10px;font-size:19px}.card h3{margin:16px 0 8px;font-size:15px}
 .cardHead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .loginCard{max-width:440px;margin:26px auto}.loginCard h1{text-align:center;margin:8px 0;font-size:24px}
-.logoLogin{width:92px;height:92px;object-fit:contain;display:block;margin:0 auto}
+.logoLogin{width:132px;height:132px;object-fit:cover;border-radius:50%;display:block;margin:0 auto;box-shadow:0 8px 24px rgba(10,31,68,.28)}
 .center{text-align:center}.small{font-size:12px}
 label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
 input,select,textarea{width:100%;padding:11px;border:1px solid #ccd4e4;border-radius:10px;font-size:16px;background:var(--card);color:var(--txt);margin-top:4px;font-family:inherit}
@@ -108,3 +108,14 @@ body.dark .pick.sel{background:#123324}body.dark #nav button.on{background:#3a14
  #printSheet h1{font-size:22px}#printSheet table{width:100%;border-collapse:collapse}
  #printSheet td,#printSheet th{border:1px solid #999;padding:7px;text-align:left}
 }
+
+/* usabilidade 22/12: foco visível, toque mínimo, importação */
+:focus-visible{outline:3px solid #ffb300;outline-offset:2px}
+button,summary,.pick{min-height:44px}
+#nav{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+.importPreview{margin-top:12px;font-size:14px}
+.importPreview ul{margin:8px 0;padding-left:20px;max-height:260px;overflow:auto}
+.importPreview .dup{color:var(--warn)}
+code{background:#eef2fb;color:var(--navy);padding:2px 6px;border-radius:6px;word-break:break-all}
+body.dark code{background:#1c2a52;color:#dbe6ff}
+@media(max-width:560px){main{padding:10px}.card{padding:14px;border-radius:14px}.brand span{display:none}.who{display:none}.row>div{min-width:130px}.pickGrid{grid-template-columns:1fr 1fr}.cards{grid-template-columns:1fr}}

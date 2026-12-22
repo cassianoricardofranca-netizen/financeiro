@@ -10,7 +10,7 @@
 <title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css"></head>
 <body>
 <header class="topbar">
-  <div class="brand"><img class="logo" src="logo.svg" alt="" onerror="this.remove()">
+  <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
     <div><strong>Técnico</strong><span>Campo Bom Futsal · comissão</span></div></div>
   <div class="topActions"><span id="who" class="who"></span>
     <button class="iconBtn" id="tema" aria-label="Alternar tema claro/escuro" title="Tema">◐</button>
@@ -20,7 +20,7 @@
 <main id="main">
   <!-- LOGIN -->
   <section id="login" class="card loginCard">
-    <img class="logoLogin" src="logo.svg" alt="Clube Esportivo Campo Bom Futsal" onerror="this.remove()">
+    <img class="logoLogin" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
     <h1>Acesso da comissão</h1>
     <p class="mut center">Mesmo login do financeiro. Cada tela é liberada pelo presidente e validada no servidor.</p>
     <form id="formLogin">
@@ -171,6 +171,17 @@
         <div class="row"><div><label>Buscar<input id="search" placeholder="Nome, apelido ou posição"></label></div>
         <div><label>Equipe<select id="filterSquad"><option value="">Todas</option></select></label></div></div>
         <div id="players" class="cards"></div>
+        <details id="importWrap"><summary>⬆ Pré-cadastrar lista de jogadores (colar ou enviar arquivo)</summary>
+          <p class="mut">Cole um nome por linha ou CSV com cabeçalho. Formato completo:<br>
+          <code>nome;apelido;posição;equipe;número;pé;FGFS;CBFS</code><br>
+          Posição: Goleiro, Fixo, Ala, Pivô ou Universal. Equipe: Adulto ou Sub-20. Só o nome já basta; quem já estiver cadastrado é pulado.</p>
+          <label>Equipe padrão (quando a linha não informar)<select id="importSquad" class="squadSelect"></select></label>
+          <label>Lista<textarea id="importText" rows="8" placeholder="Ex.:&#10;João Silva;João;Goleiro;Adulto;1;direito&#10;Maria Souza;;Ala;Sub-20;7;esquerdo"></textarea></label>
+          <label>Ou arquivo .csv/.txt<input id="importFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+          <div class="btnRow wrap"><button type="button" class="small ghost" id="btnImportPreview">Conferir lista</button>
+          <button type="button" class="small" id="btnImportRun" disabled>Pré-cadastrar agora</button></div>
+          <div id="importPreview" class="importPreview" aria-live="polite"></div>
+        </details>
         <details><summary>+ Novo jogador</summary><form id="formPlayer">
           <div class="row"><div><label>Nome*<input name="full_name" required></label></div>
           <div><label>Apelido<input name="nickname"></label></div></div>
