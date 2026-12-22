@@ -129,6 +129,8 @@ async function load(){
       squads.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
     $$('.squadSelect').forEach(e=>e.innerHTML=squads.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(''));
     $$('.playerSelect').forEach(e=>e.innerHTML=players.map(p=>`<option value="${p.id}">${esc(p.full_name)}</option>`).join(''));
+    const ps=$('#playerSquads');if(ps){const checked=new Set([...ps.querySelectorAll('input:checked')].map(x=>x.value));
+      ps.innerHTML=squads.map(s=>`<label class="check"><input type="checkbox" name="squad_ids" value="${s.id}" ${checked.has(s.id)?'checked':''}> ${esc(s.name)}</label>`).join('')||'<span class="mut">Sem equipes cadastradas.</span>'}
     renderPlayers();
     if(can('tecnico_comissao')||can('tecnico_partida'))
       data.staff=await api('/rest/v1/staff_members?select=*&order=full_name').catch(()=>{v2=false;return[]});
@@ -207,6 +209,7 @@ function renderPlayers(){
     ${p.fgfs_id?'<span class="tag">FGFS '+esc(p.fgfs_id)+'</span>':''}
     ${p.cbfs_id?'<span class="tag">CBFS '+esc(p.cbfs_id)+'</span>':''}</div>
     ${can('tecnico_elenco',true)?`<div class="btnRow mt8">
+      <button class="small" data-action="edit-player" data-id="${p.id}">✎ Editar / preencher</button>
       <select data-action="player-status" data-id="${p.id}" aria-label="Status">
       ${['ativo','lesionado','suspenso','inativo'].map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}
       </select></div>`:''}
@@ -218,6 +221,34 @@ window.setPlayerStatus=async(id,status)=>{
     const p=playerById(id);if(p)p.status=status;renderPlayers();renderHome();msg('Status atualizado.')}
   catch(e){msg(e.message,true)}
 };
+
+window.editPlayer=async id=>{
+  const p=playerById(id);if(!p)return;
+  showTab('elenco');
+  const f=$('#formPlayer');f.reset();$('#playerFormWrap').open=true;
+  $('#playerFormTitle').textContent='✎ Editar jogador — '+p.full_name;
+  $('#btnSavePlayer').textContent='Salvar alterações';$('#btnCancelPlayer').hidden=false;
+  ['id','full_name','nickname','position','dominant_foot','fgfs_id','cbfs_id','status'].forEach(k=>{
+    if(f.elements[k])f.elements[k].value=p[k]??''});
+  const links=data.links.filter(l=>l.player_id===id&&(!data.season||l.season_id===data.season.id));
+  $$('#playerSquads input').forEach(x=>x.checked=links.some(l=>l.squad_id===x.value));
+  const num=links.find(l=>l.shirt_number);f.elements.shirt_number.value=num?num.shirt_number:'';
+  if(isPrivate()){
+    try{const[priv]=await api('/rest/v1/player_private?select=*&player_id=eq.'+id);
+      if(priv)['birth_date','cpf','rg','parent_names','whatsapp','pix_key','photo_path'].forEach(k=>{
+        if(f.elements[k])f.elements[k].value=priv[k]??''});
+      f.elements.image_authorization.checked=!!(priv&&priv.image_authorization);
+    }catch(e){msg('Não consegui carregar os dados privados: '+e.message,true)}
+  }
+  f.scrollIntoView({behavior:'smooth'});
+  const first=f.elements.position;if(first&&!p.position)first.focus();
+};
+function resetPlayerForm(){
+  const f=$('#formPlayer');f.reset();f.elements.id.value='';
+  $$('#playerSquads input').forEach(x=>x.checked=false);
+  $('#playerFormTitle').textContent='+ Novo jogador';
+  $('#btnSavePlayer').textContent='Salvar jogador';$('#btnCancelPlayer').hidden=true;
+}
 
 /* ---------- comissão ---------- */
 function docTag(s){
@@ -346,20 +377,42 @@ function callupStats(){
 }
 function renderCallup(){
   if(!cur)return;
-  const pool=data.players.filter(p=>!cur.squad_id||
-    data.links.some(l=>l.player_id===p.id&&l.squad_id===cur.squad_id)||calledIds().includes(p.id));
-  const pick=p=>{
+  const q=(($('#callupSearch')||{}).value||'').toLowerCase();
+  const showAll=!!($('#callupAll')||{}).checked;
+  const linked=p=>data.links.some(l=>l.player_id===p.id&&l.squad_id===cur.squad_id);
+  const noSquad=p=>!data.links.some(l=>l.player_id===p.id);
+  const pool=data.players.filter(p=>(showAll||!cur.squad_id||linked(p)||noSquad(p)||calledIds().includes(p.id))&&
+    (!q||(p.full_name+' '+(p.nickname||'')).toLowerCase().includes(q)));
+  const hiddenCount=data.players.length-data.players.filter(p=>!cur.squad_id||linked(p)||noSquad(p)||calledIds().includes(p.id)).length;
+  const noPos=pool.filter(p=>!p.position).length;
+  $('#callupHint').innerHTML=
+    (noSquadCount()?'<p class="badge warn">'+noSquadCount()+' jogador(es) sem equipe no cadastro estão visíveis aqui para convocar. Use ✎ para preencher equipe/posição.</p>':'')+
+    (hiddenCount&&!showAll?'<p class="mut">'+hiddenCount+' jogador(es) de outra equipe ocultos — marque “Mostrar todos” para ver.</p>':'');
+  function noSquadCount(){return data.players.filter(noSquad).length}
+  const pick=(p,kind)=>{
     const c=callups.find(x=>x.player_id===p.id);
     const sel=c&&['convocado','confirmado','duvida'].includes(c.status);
+    const gk=kind==='gk'?true:kind==='field'?false:isGk(p);
+    const sub=[p.position||'sem posição',squadNames(p.id)||'sem equipe',p.status].join(' · ');
+    if(kind==='nopos'&&!sel)return `<div class="pick ${p.status!=='ativo'?'out':''}">
+      <span class="dot">${shirtNum(p.id)||initials(p.full_name)}</span>
+      <span class="pickName">${esc(p.nickname||p.full_name)}<small>${esc(sub)}</small></span>
+      <span class="btnRow"><button class="small" data-action="toggle-callup" data-gk="1" data-id="${p.id}" title="Convocar como goleiro">🧤</button>
+      <button class="small ghost" data-action="toggle-callup" data-gk="0" data-id="${p.id}" title="Convocar como linha">⚽</button>
+      <button class="cap" data-action="edit-player" data-id="${p.id}" title="Editar cadastro">✎</button></span></div>`;
     return `<div class="pick ${sel?'sel':''} ${p.status!=='ativo'?'out':''}">
-      <button class="dot" data-action="toggle-callup" data-id="${p.id}"
+      <button class="dot" data-action="toggle-callup" data-gk="${gk?1:0}" data-id="${p.id}"
         title="Convocar/remover">${shirtNum(p.id)||initials(p.full_name)}</button>
-      <span class="pickName" data-action="toggle-callup" data-id="${p.id}">${esc(p.nickname||p.full_name)}
-      <small>${esc(p.position||'')} · ${esc(p.status)}${c&&c.status==='duvida'?' · dúvida':''}</small></span>
+      <span class="pickName" data-action="toggle-callup" data-gk="${gk?1:0}" data-id="${p.id}">${esc(p.nickname||p.full_name)}
+      <small>${esc(sub)}${sel?(c.is_goalkeeper?' · convocado goleiro':' · convocado linha'):''}${c&&c.status==='duvida'?' · dúvida':''}</small></span>
       ${sel?`<button class="cap" title="Capitão" data-action="captain" data-id="${p.id}">${c.is_captain?'★':'☆'}</button>`:''}
+      <button class="cap" data-action="edit-player" data-id="${p.id}" title="Editar cadastro">✎</button>
     </div>`};
-  $('#callupGk').innerHTML=pool.filter(isGk).map(pick).join('')||'<div class="empty">Sem goleiros no elenco desta equipe.</div>';
-  $('#callupField').innerHTML=pool.filter(p=>!isGk(p)).map(pick).join('')||'<div class="empty">Sem jogadores de linha.</div>';
+  const calledGk=p=>{const c=callups.find(x=>x.player_id===p.id);return c&&c.is_goalkeeper&&['convocado','confirmado','duvida'].includes(c.status)};
+  const calledField=p=>{const c=callups.find(x=>x.player_id===p.id);return c&&!c.is_goalkeeper&&['convocado','confirmado','duvida'].includes(c.status)};
+  $('#callupGk').innerHTML=pool.filter(p=>isGk(p)||calledGk(p)).map(p=>pick(p,'gk')).join('')||'<div class="empty">Nenhum goleiro com posição Goleiro. Defina em ✎ ou convoque alguém de “Sem posição” com 🧤.</div>';
+  $('#callupField').innerHTML=pool.filter(p=>(p.position&&!isGk(p)&&!calledGk(p))||calledField(p)).map(p=>pick(p,'field')).join('')||'<div class="empty">Sem jogadores de linha com posição preenchida.</div>';
+  $('#callupNoPos').innerHTML=pool.filter(p=>!p.position&&!calledIds().includes(p.id)).map(p=>pick(p,'nopos')).join('')||'<div class="empty">Todos com posição preenchida ✓</div>';
   $('#callupStaff').innerHTML=data.staff.filter(s=>s.status==='ativo').map(s=>{
     const sel=matchStaff.some(x=>x.staff_id===s.id);
     return `<button class="pick ${sel?'sel':''}" data-action="toggle-staff" data-id="${s.id}">
@@ -375,12 +428,13 @@ function renderCallup(){
   if(st.f>12)probs.push('excesso de linha (máx. 12)');
   if(st.total>14)probs.push('excesso de convocados (máx. 14)');
   $('#callupMsg').innerHTML=st.ok?'<p class="badge ok">Convocação dentro da regra ✓</p>'
-    :(st.total?'<p class="badge warn">Para fechar: '+probs.join('; ')+'.</p>':'');
+    :(st.total?'<p class="badge warn">Para fechar: '+probs.join('; ')+'.</p>'
+      :'<p class="mut">Toque nos jogadores abaixo para convocar.</p>');
   $('#evPlayer').innerHTML='<option value="">—</option>'+calledIds().map(id=>{
     const p=playerById(id);return p?`<option value="${id}">${esc(p.nickname||p.full_name)}</option>`:''}).join('');
   renderBench();
 }
-window.toggleCallup=async pid=>{
+window.toggleCallup=async(pid,asGk)=>{
   if(!can('tecnico_partida',true))return msg('Sem permissão de edição na partida.',true);
   const p=playerById(pid),c=callups.find(x=>x.player_id===pid);
   try{
@@ -391,9 +445,10 @@ window.toggleCallup=async pid=>{
     }else{
       const st=callupStats();
       if(st.total>=14)return msg('Limite de 14 convocados atingido.',true);
-      if(!isGk(p)&&st.f>=12)return msg('Limite de 12 jogadores de linha.',true);
+      const gk=asGk===undefined?isGk(p):!!asGk;
+      if(!gk&&st.f>=12)return msg('Limite de 12 jogadores de linha.',true);
       const [row]=await api('/rest/v1/match_callups',{method:'POST',body:JSON.stringify({
-        match_id:cur.id,player_id:pid,is_goalkeeper:isGk(p),
+        match_id:cur.id,player_id:pid,is_goalkeeper:gk,
         shirt_number:shirtNum(pid)||null,status:'convocado'})});
       callups.push(row);
     }
@@ -756,11 +811,12 @@ const fd=f=>Object.fromEntries([...new FormData(f).entries()].map(([k,v])=>[k,v=
 function initActions(){
   document.addEventListener('click',e=>{
     const el=e.target.closest('[data-action]');if(!el)return;
-    const{id,action,goto,target}=el.dataset;
+    const{id,action,goto,target,gk}=el.dataset;
     if(action==='open-match'){if(goto)showTab(goto);openMatch(id)}
     else if(action==='edit-staff')editStaff(id);
     else if(action==='edit-match')editMatch();
-    else if(action==='toggle-callup')toggleCallup(id);
+    else if(action==='toggle-callup')toggleCallup(id,gk===undefined?undefined:gk==='1');
+    else if(action==='edit-player')editPlayer(id);
     else if(action==='captain')setCaptain(id);
     else if(action==='toggle-staff')toggleMatchStaff(id);
     else if(action==='tap-bench')tapBench(id);
@@ -868,19 +924,33 @@ function init(){
     await load();showImportPreview();
   };
 
+  $('#btnCancelPlayer').onclick=resetPlayerForm;
+  $('#callupSearch').oninput=renderCallup;
+  $('#callupAll').onchange=renderCallup;
   $('#formPlayer').onsubmit=async e=>{
-    e.preventDefault();const f=fd(e.target);
+    e.preventDefault();const form=e.target;const f=fd(form);const id=f.id;
+    const squadIds=[...form.querySelectorAll('input[name="squad_ids"]:checked')].map(x=>x.value);
+    const payload={full_name:f.full_name,nickname:f.nickname,position:f.position,
+      dominant_foot:f.dominant_foot,fgfs_id:f.fgfs_id,cbfs_id:f.cbfs_id,status:f.status||'ativo'};
     try{
-      const[p]=await api('/rest/v1/players',{method:'POST',body:JSON.stringify({
-        full_name:f.full_name,nickname:f.nickname,position:f.position,
-        dominant_foot:f.dominant_foot,fgfs_id:f.fgfs_id,cbfs_id:f.cbfs_id})});
-      if(f.squad_id&&data.season)await api('/rest/v1/player_squads',{method:'POST',body:JSON.stringify({
-        player_id:p.id,squad_id:f.squad_id,season_id:data.season.id,
-        shirt_number:f.shirt_number?+f.shirt_number:null})});
-      if(isPrivate())await api('/rest/v1/player_private',{method:'POST',body:JSON.stringify({
-        player_id:p.id,birth_date:f.birth_date,cpf:f.cpf,rg:f.rg,parent_names:f.parent_names,
-        whatsapp:f.whatsapp,pix_key:f.pix_key,image_authorization:!!f.image_authorization})});
-      e.target.reset();msg('Jogador salvo.');await load();
+      let p;
+      if(id)[p]=await api('/rest/v1/players?id=eq.'+id,{method:'PATCH',body:JSON.stringify(payload)});
+      else[p]=await api('/rest/v1/players',{method:'POST',body:JSON.stringify(payload)});
+      if(data.season){
+        await api('/rest/v1/player_squads?player_id=eq.'+p.id+'&season_id=eq.'+data.season.id,{method:'DELETE'});
+        for(const sid of squadIds)
+          await api('/rest/v1/player_squads',{method:'POST',body:JSON.stringify({
+            player_id:p.id,squad_id:sid,season_id:data.season.id,
+            shirt_number:f.shirt_number?+f.shirt_number:null,status:'ativo'})});
+      }
+      if(isPrivate())
+        await api('/rest/v1/player_private?on_conflict=player_id',{method:'POST',
+          headers:{Prefer:'resolution=merge-duplicates,return=representation'},
+          body:JSON.stringify({player_id:p.id,birth_date:f.birth_date,cpf:f.cpf,rg:f.rg,
+            parent_names:f.parent_names,whatsapp:f.whatsapp,pix_key:f.pix_key,
+            photo_path:f.photo_path,image_authorization:!!f.image_authorization})});
+      resetPlayerForm();msg(id?'Jogador atualizado ✓':'Jogador salvo ✓');await load();
+      if(cur)renderCallup();
     }catch(err){msg(err.message,true)}
   };
   $('#formStaff').onsubmit=async e=>{

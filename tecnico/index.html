@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=3"></head>
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=4"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -91,10 +91,14 @@
         <div class="card" id="matchHead"></div>
 
         <div class="card"><div class="cardHead"><h2>Convocação</h2><span id="callupCount" class="badge"></span></div>
-          <p class="mut">Regra do clube: mínimo <b>2 goleiros + 8 de linha</b>, máximo <b>12 de linha / 14 convocados</b>. Toque para convocar; ★ = capitão.</p>
+          <p class="mut">Regra do clube: mínimo <b>2 goleiros + 8 de linha</b>, máximo <b>12 de linha / 14 convocados</b>. Toque no nome para convocar/remover; ★ = capitão; ✎ edita o cadastro.</p>
+          <div class="row"><div><label>Buscar jogador<input id="callupSearch" placeholder="Nome ou apelido"></label></div>
+          <div><label class="check"><input type="checkbox" id="callupAll"> Mostrar todos (inclusive outra equipe)</label></div></div>
+          <div id="callupHint"></div>
           <div id="callupMsg"></div>
           <h3>Goleiros</h3><div id="callupGk" class="pickGrid"></div>
           <h3>Linha</h3><div id="callupField" class="pickGrid"></div>
+          <h3>Sem posição no cadastro</h3><p class="mut">Convocável já: escolha se entra como goleiro ou linha, ou toque em ✎ para preencher a posição.</p><div id="callupNoPos" class="pickGrid"></div>
           <h3>Comissão na partida</h3><div id="callupStaff" class="pickGrid"></div>
           <div class="row btnRow">
             <button id="btnCloseCallup" class="small">Fechar convocação</button>
@@ -192,13 +196,14 @@
           <button type="button" class="small" id="btnImportRun" disabled>Pré-cadastrar agora</button></div>
           <div id="importPreview" class="importPreview" aria-live="polite"></div>
         </details>
-        <details><summary>+ Novo jogador</summary><form id="formPlayer">
+        <details id="playerFormWrap"><summary id="playerFormTitle">+ Novo jogador</summary><form id="formPlayer"><input type="hidden" name="id">
           <div class="row"><div><label>Nome*<input name="full_name" required></label></div>
           <div><label>Apelido<input name="nickname"></label></div></div>
           <div class="row"><div><label>Posição<select name="position"><option value="">—</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Universal</option></select></label></div>
           <div><label>Pé dominante<select name="dominant_foot"><option value="">—</option><option>direito</option><option>esquerdo</option><option>ambos</option></select></label></div></div>
-          <div class="row"><div><label>Equipe<select name="squad_id" class="squadSelect"></select></label></div>
-          <div><label>Nº camisa<input name="shirt_number" type="number" min="1" max="99"></label></div></div>
+          <div class="row"><div><label>Equipes (pode marcar as duas)</label><div id="playerSquads" class="squadChecks"></div></div>
+          <div><label>Nº camisa<input name="shirt_number" type="number" min="1" max="99"></label></div>
+          <div><label>Status<select name="status"><option>ativo</option><option>lesionado</option><option>suspenso</option><option>inativo</option></select></label></div></div>
           <div class="row"><div><label>ID FGFS<input name="fgfs_id"></label></div>
           <div><label>ID CBFS<input name="cbfs_id"></label></div></div>
           <div class="private onlyPrivate"><h3>Privado (presidente/admin)</h3>
@@ -208,8 +213,10 @@
             <div><label>Filiação<input name="parent_names"></label></div></div>
             <div class="row"><div><label>WhatsApp<input name="whatsapp" inputmode="tel"></label></div>
             <div><label>Chave Pix<input name="pix_key"></label></div></div>
+            <label>Foto (caminho/URL)<input name="photo_path"></label>
             <label class="check"><input name="image_authorization" type="checkbox"> Autorização de imagem</label></div>
-          <button class="wide">Salvar jogador</button></form></details>
+          <div class="btnRow wrap"><button class="wide" id="btnSavePlayer">Salvar jogador</button>
+          <button type="button" class="ghost" id="btnCancelPlayer" hidden>Cancelar edição</button></div></form></details>
       </div>
     </section>
 
@@ -277,5 +284,5 @@
 </main>
 <footer>App técnico separado do financeiro · mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body></html>
