@@ -8,13 +8,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Financeiro CECB">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.svg">
 <meta name="description" content="Financeiro do Clube Esportivo Campo Bom Futsal — acesso restrito à diretoria e ao conselho.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <title>Financeiro Campo Bom Futsal — Diretoria</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -22,6 +22,10 @@
 <div class="logoWrap"><img class="logoClube" alt="Clube Esportivo Campo Bom Futsal">
 <div><h1>Financeiro</h1><p>Consulta da diretoria e do conselho · temporada 2027</p></div></div>
 </header>
+<div id="installBar" hidden><img src="icon-192.svg" alt="">
+<div><strong>Instalar o app Financeiro</strong><span id="installHint">Ícone na tela inicial, abre direto sem navegador.</span></div>
+<button id="installBtn" type="button">Instalar</button>
+<button id="installDismiss" type="button" aria-label="Fechar">✕</button></div>
 <main>
 <section id="login" class="card">
 <img class="logoLogin" alt="Clube Esportivo Campo Bom Futsal">
@@ -69,5 +73,5 @@
 
 <script src="app.js" defer></script>
 <script src="assistente.js" defer></script>
-</body>
+<script src="pwa.js"></script></body>
 </html>
