@@ -4,10 +4,11 @@
 <meta name="theme-color" content="#0a1f44">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Técnico CECB">
-<link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.svg"><link rel="icon" href="icon-192.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=8"></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=9"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -17,6 +18,10 @@
     <button class="iconBtn" id="btnLogout" hidden>Sair</button></div>
 </header>
 
+<div id="installBar" hidden><img src="icon-192.svg" alt="">
+  <div><strong>Instalar o app Técnico</strong><span id="installHint">Ícone na tela inicial, abre direto sem navegador.</span></div>
+  <button id="installBtn" type="button">Instalar</button>
+  <button id="installDismiss" type="button" aria-label="Fechar">✕</button></div>
 <main id="main">
   <!-- LOGIN -->
   <section id="login" class="card loginCard">
@@ -30,7 +35,7 @@
       <button class="wide" id="btnLogin">Entrar</button>
       <p id="loginMsg" class="err" role="alert"></p>
     </form>
-    <p class="mut center small">Celular: menu do navegador → “Adicionar à tela inicial”.</p>
+    <p class="mut center small">Celular: toque em “Instalar” acima ou menu do navegador → “Adicionar à tela inicial”.</p>
   </section>
 
   <!-- APP -->
@@ -368,5 +373,5 @@
 </main>
 <footer>App técnico separado do financeiro · Mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script><script src="pwa.js?v=9"></script>
 </body></html>
