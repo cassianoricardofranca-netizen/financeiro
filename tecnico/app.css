@@ -1,9 +1,59 @@
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0a1f44;color:#fff}
-header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#071633}
-main{max-width:980px;margin:auto;padding:16px}section{background:#fff;color:#14213d;border-radius:16px;padding:18px}
-label{display:block;margin:10px 0}input,select{width:100%;padding:10px;border:1px solid #bbb;border-radius:8px;margin-top:4px}
-button{background:#c8102e;color:#fff;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;margin:4px}
-nav button{background:#0a1f44}.card{border:1px solid #ddd;border-radius:12px;padding:12px;margin:8px 0}
-.badge{background:#0a1f44;color:#fff;border-radius:999px;padding:2px 8px;font-size:12px}
-details{margin-top:16px}summary{cursor:pointer;font-weight:700}#msg,#loginMsg{color:#c8102e}
-@media(max-width:640px){header{flex-direction:column;align-items:flex-start}}
+/* Visual alinhado ao financeiro CECB: navy/vermelho, cards, hero, sidebar desktop, dark */
+:root{--navy:#0a1f44;--red:#d71920;--bg:#f4f6fb;--card:#fff;--txt:#16233f;--mut:#68738c;--ok:#0a7d42;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:linear-gradient(135deg,var(--navy),#12306b);color:#fff;padding:18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+.logoWrap{display:flex;align-items:center;gap:14px}.logoClube{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:14px;padding:4px}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(10,31,68,.08)}
+.loginCard{max-width:460px;margin:24px auto}.logoLogin{width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 8px}
+.loginCard h2{text-align:center;margin:6px 0}
+label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #ccd4e4;border-radius:10px;font-size:16px;background:#fff;color:var(--txt);margin-top:4px}
+button{background:var(--red);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:600;cursor:pointer;transition:all .15s}
+button:hover{filter:brightness(1.08)}button.ghost{background:#e8edf7;color:var(--navy)}button.small{padding:7px 12px;font-size:14px}
+button.wide{width:100%;margin-top:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+nav button{background:#e8edf7;color:var(--navy)}nav button.on{background:var(--navy);color:#fff}
+.mut{color:var(--mut);font-size:13px}.err{color:var(--red);font-weight:600}.hide,[hidden]{display:none!important}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;background:#e8edf7;color:var(--navy);font-size:12px;font-weight:700}
+.badge.ok{background:#e6f6ee;color:var(--ok)}.badge.warn{background:#fff4e0;color:var(--warn)}.badge.red{background:#fdecec;color:var(--red)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:150px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt)}.check input{width:auto}
+.userBar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hero{background:linear-gradient(135deg,#0a1f44,#123a7d 55%,#d71920 160%);color:#fff;border-radius:18px;padding:22px;margin:0 0 14px;box-shadow:0 10px 28px rgba(10,31,68,.28);position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-70px;top:-70px;width:230px;height:230px;border:3px solid rgba(255,255,255,.18);border-radius:50%}
+.hero .rot{opacity:.85;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.hero .big{font-size:clamp(30px,7vw,48px);font-weight:900;line-height:1.05;margin:4px 0}
+.heroSub{opacity:.9}
+.fundamentos{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;position:relative;z-index:1}
+.fund{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);padding:7px 11px;border-radius:99px;font-size:13px;font-weight:700;backdrop-filter:blur(4px)}
+.fund svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.kpi{margin:0}.kpi b{font-size:24px;display:block;margin-top:4px}.kpi span{color:var(--mut);font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.playerCard{border:1px solid #e3e8f4;border-radius:14px;padding:14px;background:var(--card);display:flex;gap:12px;align-items:flex-start}
+.avatar{width:52px;height:52px;flex:0 0 52px;border-radius:50%;background:linear-gradient(135deg,var(--navy),#123a7d 60%,var(--red));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;position:relative}
+.avatar .num{position:absolute;bottom:-4px;right:-6px;background:var(--red);color:#fff;font-size:11px;padding:1px 6px;border-radius:99px;border:2px solid var(--card)}
+.playerCard h3{margin:0 0 4px;font-size:16px}.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#eef2fb;color:var(--navy);font-size:12px;font-weight:600}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:28px 12px;border:1.5px dashed #ccd4e4;border-radius:14px}
+details{margin-top:18px;border-top:1px solid #edf0f7;padding-top:14px}summary{cursor:pointer;font-weight:800;color:var(--navy);font-size:16px}
+.private{background:#fff5f5;border:1px solid #f3d2d2;border-radius:12px;padding:12px;margin-top:14px}
+#msg{font-weight:700;color:var(--ok)}footer{color:var(--mut);font-size:12px;text-align:center;padding:18px}
+body.dark{--bg:#0b1226;--card:#141f3d;--txt:#eef2ff;--mut:#9fb0d0}
+body.dark input,body.dark select{background:#0e1834;color:var(--txt);border-color:#2a3a66}
+body.dark button.ghost,body.dark nav button{background:#1c2a52;color:#dbe6ff}
+body.dark nav button.on{background:linear-gradient(90deg,#123a7d,#d71920);color:#fff}
+body.dark .badge,body.dark .tag{background:#1c2a52;color:#dbe6ff}
+body.dark .playerCard{border-color:#24335e}body.dark .private{background:#3a1420;border-color:#5c2434}
+body.dark summary{color:#dbe6ff}body.dark details{border-color:#24335e}
+@media(min-width:820px){
+ body.logado main{margin-left:238px;max-width:1100px}
+ body.logado nav{position:fixed;left:0;top:0;bottom:0;width:222px;z-index:20;flex-direction:column;flex-wrap:nowrap;background:linear-gradient(180deg,#0a1f44,#0d2a5e 60%,#7d0f16 150%);padding:110px 14px 18px;margin:0;overflow-y:auto;box-shadow:6px 0 24px rgba(10,31,68,.25)}
+ body.logado nav::before{content:"💙❤️ CAMPO BOM\A FUTSAL\A 📋 Técnico";white-space:pre;position:absolute;top:20px;left:18px;color:#fff;font-weight:900;font-size:17px;line-height:1.35}
+ body.logado nav button{background:rgba(255,255,255,.08);color:#dbe6ff;text-align:left;padding:13px 14px;border-radius:12px;font-size:15px}
+ body.logado nav button:hover{background:rgba(255,255,255,.18);transform:translateX(3px)}
+ body.logado nav button.on{background:linear-gradient(90deg,#d71920,#ff4757);color:#fff;box-shadow:0 6px 16px rgba(215,25,32,.4)}
+}
+@media(max-width:819px){nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}nav button{white-space:nowrap}header p{display:none}}

@@ -14,7 +14,7 @@ async function boot(){if(!session)return;const uid=session.user.id;
  if(!p.length||!p[0].active)throw new Error('Perfil sem acesso ativo.');
  profile=p[0];
  if(!['presidente','admin','futebol','comissao','consulta'].includes(profile.role))throw new Error('Papel sem acesso.');
- $('#login').hidden=true;$('#app').hidden=false;
+ $('#login').hidden=true;$('#app').hidden=false;document.body.classList.add('logado');$('#atualizado').textContent='Atualizado '+new Date().toLocaleString('pt-BR');
  $('#who').textContent=profile.display_name+' · '+profile.role;
  const staff=['presidente','admin','futebol'].includes(profile.role);
  $$('.staff').forEach(e=>e.hidden=!staff);
@@ -35,25 +35,38 @@ async function load(){try{
   data.costs=await api('/rest/v1/player_costs?select=*,players(full_name)&order=cost_date.desc');
   renderStaff()}
  data.summary=await api('/rest/v1/squad_cost_summary?select=*').catch(()=>[]);
- $('#summary').innerHTML=data.summary.length?data.summary.map(s=>`<div class="card"><b>${esc(s.squad)} ${s.year}</b><br>${s.players} jogadores · Acordos ${money(s.agreements_total)} · Custos ${money(s.costs_total)}</div>`).join(''):'Sem resumo para este papel.';
+ $('#summary').innerHTML=data.summary.length?data.summary.map(s=>`<div class="playerCard"><div class="avatar">🏆</div><div><h3>${esc(s.squad)} ${s.year}</h3><span class="mut">${s.players} jogadores</span><div class="tags"><span class="tag">🤝 ${money(s.agreements_total)}</span><span class="tag">🧾 ${money(s.costs_total)}</span></div></div></div>`).join(''):'<div class="empty">Sem resumo para este papel.</div>';
+$('#kpiPlayers').textContent=data.players.length;$('#kpiSquads').textContent=data.squads.length;
+ $('#heroTitle').textContent=data.players.length?data.players.length+' atletas no elenco':'Elenco Campo Bom';
+ if(data.agreements){$('#kpiAgreements').textContent=data.agreements.filter(a=>a.status==='ativo').length;
+  $('#kpiCosts').textContent=money(data.costs.reduce((t,c)=>t+ +c.amount,0))}
 }catch(e){$('#msg').textContent='Erro: '+e.message+' (migração SQL aplicada?)'}}
 function squadNames(pid){return data.links.filter(l=>l.player_id===pid).map(l=>{const s=data.squads.find(x=>x.id===l.squad_id);return s?s.name+(l.shirt_number?' #'+l.shirt_number:''):''}).join(', ')}
+function initials(n){return n.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()}
+function shirtNum(pid){const l=data.links.find(l=>l.player_id===pid&&l.shirt_number);return l?l.shirt_number:''}
+function posIcon(pos){return {'Goleiro':'🧤','Fixo':'🛡️','Ala':'⚡','Pivô':'🎯','Universal':'🔄'}[pos]||'⚽'}
 function renderPlayers(){const q=$('#search').value.toLowerCase(),sq=$('#filterSquad').value;
  const list=data.players.filter(p=>(!sq||data.links.some(l=>l.player_id===p.id&&l.squad_id===sq))&&
   (!q||(p.full_name+' '+(p.nickname||'')+' '+(p.position||'')).toLowerCase().includes(q)));
- $('#players').innerHTML=list.length?list.map(p=>`<div class="card"><b>${esc(p.full_name)}</b> ${p.nickname?'('+esc(p.nickname)+')':''}
- <span class="badge">${esc(p.status)}</span><br>${esc(p.position||'Sem posição')} · ${esc(squadNames(p.id)||'Sem equipe')}
- ${p.fgfs_id?'· FGFS '+esc(p.fgfs_id):''}${p.cbfs_id?'· CBFS '+esc(p.cbfs_id):''}</div>`).join(''):'Nenhum jogador cadastrado.'}
+ $('#players').innerHTML=list.length?list.map(p=>`<div class="playerCard"><div class="avatar">${esc(initials(p.full_name))}${shirtNum(p.id)?'<span class="num">#'+shirtNum(p.id)+'</span>':''}</div>
+ <div><h3>${esc(p.full_name)} ${p.nickname?'<span class="mut">“'+esc(p.nickname)+'”</span>':''}</h3>
+ <span class="badge ${p.status==='ativo'?'ok':p.status==='lesionado'?'red':'warn'}">${esc(p.status)}</span>
+ <div class="tags"><span class="tag">${posIcon(p.position)} ${esc(p.position||'Sem posição')}</span><span class="tag">👥 ${esc(squadNames(p.id)||'Sem equipe')}</span>
+ ${p.dominant_foot?'<span class="tag">🦶 '+esc(p.dominant_foot)+'</span>':''}
+ ${p.fgfs_id?'<span class="tag">FGFS '+esc(p.fgfs_id)+'</span>':''}${p.cbfs_id?'<span class="tag">CBFS '+esc(p.cbfs_id)+'</span>':''}</div></div></div>`).join('')
+ :'<div class="empty">⚽ Nenhum jogador cadastrado ainda.<br>Use “Novo jogador” abaixo para montar o elenco.</div>'}
 function renderStaff(){
  $('#agreements').innerHTML=data.agreements.length?data.agreements.map(a=>{const ins=data.installments.filter(i=>i.agreement_id===a.id);
   const open=ins.filter(i=>i.status==='aberto').sort((x,y)=>x.due_date.localeCompare(y.due_date))[0];
-  return `<div class="card"><b>${esc(a.players?.full_name)}</b> · ${money(+a.monthly_amount+ +a.allowance_amount)}/mês
+  return `<div class="playerCard"><div class="avatar">🤝</div><div><b>${esc(a.players?.full_name)}</b> · ${money(+a.monthly_amount+ +a.allowance_amount)}/mês
   <br>${a.starts_on} a ${a.ends_on} · vence dia ${a.due_day} · ${ins.filter(i=>i.status==='pago').length}/${ins.length} pagas
-  ${open?'<br>Próxima: '+open.due_date+' · '+money(open.amount):''}</div>`}).join(''):'Nenhum acordo.';
- $('#costs').innerHTML=data.costs.length?data.costs.map(c=>`<div class="card"><b>${esc(c.players?.full_name)}</b> · ${esc(c.kind)} · ${money(c.amount)}<br>${esc(c.description)} · ${c.cost_date} · ${c.entry_id?'pago':'a pagar'}</div>`).join(''):'Nenhum custo.'}
+  ${open?'<br>Próxima: '+open.due_date+' · '+money(open.amount):''}</div></div>`}).join(''):'<div class="empty">Nenhum acordo.</div>';
+ $('#costs').innerHTML=data.costs.length?data.costs.map(c=>`<div class="playerCard"><div class="avatar">🧾</div><div><b>${esc(c.players?.full_name)}</b> · ${esc(c.kind)} · ${money(c.amount)}<br>${esc(c.description)} · ${c.cost_date} · ${c.entry_id?'pago':'a pagar'}</div></div>`).join(''):'<div class="empty">Nenhum custo.</div>'}
 $('#btnLogin').onclick=login;
 $('#btnLogout').onclick=()=>{sessionStorage.removeItem('tecnico-session');location.reload()};
-$$('nav button[data-tab]').forEach(b=>b.onclick=()=>{$$('.tab').forEach(t=>t.hidden=true);$('#tab-'+b.dataset.tab).hidden=false});
+$$('nav button[data-tab]').forEach(b=>b.onclick=()=>{$$('.tab').forEach(t=>t.hidden=true);$('#tab-'+b.dataset.tab).hidden=false;$$('nav button[data-tab]').forEach(x=>x.classList.toggle('on',x===b))});
+if(localStorage.getItem('tecnico-tema')==='dark')document.body.classList.add('dark');
+$('#tema').onclick=()=>{document.body.classList.toggle('dark');localStorage.setItem('tecnico-tema',document.body.classList.contains('dark')?'dark':'light')};
 $('#search').oninput=renderPlayers;$('#filterSquad').onchange=renderPlayers;
 $('#formPlayer').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{
  const body={full_name:f.get('full_name'),nickname:f.get('nickname')||null,position:f.get('position')||null,
