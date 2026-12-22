@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=4"></head>
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=5"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -69,7 +69,7 @@
           <input type="hidden" name="id">
           <div class="row"><div><label>Adversário*<input name="opponent" required></label></div>
           <div><label>Competição<input name="competition" placeholder="Série Ouro, Copa..."></label></div>
-          <div><label>Rodada/fase<input name="round_label"></label></div></div>
+          <div><label>Rodada / fase<input name="round_label"></label></div></div>
           <div class="row"><div><label>Data e hora<input name="match_at" type="datetime-local"></label></div>
           <div><label>Equipe<select name="squad_id" class="squadSelect"></select></label></div>
           <div><label>Mando<select name="home_away"><option value="casa">Casa</option><option value="fora">Fora</option><option value="neutro">Neutro</option></select></label></div></div>
@@ -77,10 +77,10 @@
           <div><label>Cidade<input name="city"></label></div>
           <div><label>Status<select name="status"><option value="agendado">Agendado</option><option value="convocacao_aberta">Convocação aberta</option><option value="convocacao_fechada">Convocação fechada</option><option value="em_jogo">Em jogo</option><option value="encerrado">Encerrado</option><option value="cancelado">Cancelado</option></select></label></div></div>
           <div class="row"><div><label>Concentração<input name="concentration_at" type="datetime-local"></label></div>
-          <div><label>Saída/viagem<input name="departure_at" type="datetime-local"></label></div></div>
+          <div><label>Saída / viagem<input name="departure_at" type="datetime-local"></label></div></div>
           <div class="row"><div><label>Uniforme principal<input name="uniform_main" placeholder="Azul marinho"></label></div>
           <div><label>Uniforme alternativo<input name="uniform_alt"></label></div>
-          <div><label>Uniforme goleiro<input name="gk_uniform"></label></div></div>
+          <div><label>Uniforme do goleiro<input name="gk_uniform"></label></div></div>
           <label>Plano de jogo<textarea name="game_plan" rows="2" placeholder="Marcação, saída de pressão, bola parada..."></textarea></label>
           <label>Observações do adversário<textarea name="opponent_notes" rows="2"></textarea></label>
           <button class="wide">Salvar partida</button>
@@ -91,15 +91,23 @@
         <div class="card" id="matchHead"></div>
 
         <div class="card"><div class="cardHead"><h2>Convocação</h2><span id="callupCount" class="badge"></span></div>
-          <p class="mut">Regra do clube: mínimo <b>2 goleiros + 8 de linha</b>, máximo <b>12 de linha / 14 convocados</b>. Toque no nome para convocar/remover; ★ = capitão; ✎ edita o cadastro.</p>
+          <p class="mut">Regra: mínimo de <b>2 goleiros + 8 de linha</b> e máximo de <b>12 de linha / 14 convocados</b>. Toque em <b>Convocar</b> ou <b>Remover</b>; ★ marca o capitão e ✎ edita o cadastro.</p>
+          <div id="callupBar" class="callupBar"></div>
           <div class="row"><div><label>Buscar jogador<input id="callupSearch" placeholder="Nome ou apelido"></label></div>
           <div><label class="check"><input type="checkbox" id="callupAll"> Mostrar todos (inclusive outra equipe)</label></div></div>
+          <div class="chips" id="callupChips" role="group" aria-label="Filtrar convocação">
+            <button type="button" class="chip on" data-callup-filter="todos">Todos</button>
+            <button type="button" class="chip" data-callup-filter="convocados">Convocados</button>
+            <button type="button" class="chip" data-callup-filter="goleiros">Goleiros</button>
+            <button type="button" class="chip" data-callup-filter="linha">Linha</button>
+            <button type="button" class="chip" data-callup-filter="semposicao">Sem posição</button>
+          </div>
           <div id="callupHint"></div>
           <div id="callupMsg"></div>
-          <h3>Goleiros</h3><div id="callupGk" class="pickGrid"></div>
-          <h3>Linha</h3><div id="callupField" class="pickGrid"></div>
-          <h3>Sem posição no cadastro</h3><p class="mut">Convocável já: escolha se entra como goleiro ou linha, ou toque em ✎ para preencher a posição.</p><div id="callupNoPos" class="pickGrid"></div>
-          <h3>Comissão na partida</h3><div id="callupStaff" class="pickGrid"></div>
+          <h3 id="callupGkTitle">Goleiros</h3><div id="callupGk" class="pickGrid"></div>
+          <h3 id="callupFieldTitle">Linha</h3><div id="callupField" class="pickGrid"></div>
+          <h3 id="callupNoPosTitle">Sem posição no cadastro</h3><p class="mut">Já pode convocar: escolha goleiro ou linha, ou toque em ✎ para preencher a posição no cadastro.</p><div id="callupNoPos" class="pickGrid"></div>
+          <h3 id="callupStaffTitle">Comissão na partida</h3><div id="callupStaff" class="pickGrid"></div>
           <div class="row btnRow">
             <button id="btnCloseCallup" class="small">Fechar convocação</button>
             <button id="btnCopyCallup" class="small ghost">Copiar lista</button>
@@ -181,10 +189,25 @@
 
     <!-- ELENCO -->
     <section id="tab-elenco" class="tab" hidden>
-      <div class="card"><div class="cardHead"><h2>Elenco</h2></div>
-        <div class="row"><div><label>Buscar<input id="search" placeholder="Nome, apelido ou posição"></label></div>
-        <div><label>Equipe<select id="filterSquad"><option value="">Todas</option></select></label></div></div>
-        <div id="players" class="cards"></div>
+      <div class="card"><div class="cardHead"><h2>Elenco</h2>
+        <div class="btnRow"><button type="button" class="small ghost" id="btnViewMode">☰ Lista</button>
+        <button type="button" class="small" data-action="open-details" data-target="playerFormWrap">+ Novo jogador</button></div></div>
+        <div id="elencoProgress"></div>
+        <div class="toolbar">
+          <div class="grow"><label>Buscar<input id="search" placeholder="Nome, apelido ou posição"></label></div>
+          <div><label>Equipe<select id="filterSquad"><option value="">Todas</option></select></label></div>
+          <div><label>Posição<select id="filterPosition"><option value="">Todas</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Universal</option><option value="__sem">Sem posição</option></select></label></div>
+          <div><label>Status<select id="filterStatus"><option value="">Todos</option><option value="ativo">Ativo</option><option value="lesionado">Lesionado</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option></select></label></div>
+          <div><label>Ordenar por<select id="sortPlayers"><option value="posicao">Posição</option><option value="nome">Nome</option><option value="numero">Número</option><option value="pendencias">Pendências primeiro</option></select></label></div>
+        </div>
+        <div class="chips" id="elencoChips" role="group" aria-label="Filtrar elenco">
+          <button type="button" class="chip on" data-elenco-filter="todos">Todos</button>
+          <button type="button" class="chip" data-elenco-filter="pendencias">Com pendências</button>
+          <button type="button" class="chip" data-elenco-filter="completos">Cadastro completo</button>
+          <button type="button" class="chip" data-elenco-filter="semequipe">Sem equipe</button>
+        </div>
+        <p class="mut" id="elencoCount"></p>
+        <div id="players"></div>
         <details id="importWrap"><summary>⬆ Pré-cadastrar lista de jogadores (colar ou enviar arquivo)</summary>
           <p class="mut">Cole um nome por linha ou CSV com cabeçalho. Formato completo:<br>
           <code>nome;apelido;posição;equipe;número;pé;FGFS;CBFS</code><br>
@@ -200,20 +223,20 @@
           <div class="row"><div><label>Nome*<input name="full_name" required></label></div>
           <div><label>Apelido<input name="nickname"></label></div></div>
           <div class="row"><div><label>Posição<select name="position"><option value="">—</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Universal</option></select></label></div>
-          <div><label>Pé dominante<select name="dominant_foot"><option value="">—</option><option>direito</option><option>esquerdo</option><option>ambos</option></select></label></div></div>
+          <div><label>Pé dominante<select name="dominant_foot"><option value="">—</option><option value="direito">Direito</option><option value="esquerdo">Esquerdo</option><option value="ambos">Ambos</option></select></label></div></div>
           <div class="row"><div><label>Equipes (pode marcar as duas)</label><div id="playerSquads" class="squadChecks"></div></div>
           <div><label>Nº camisa<input name="shirt_number" type="number" min="1" max="99"></label></div>
-          <div><label>Status<select name="status"><option>ativo</option><option>lesionado</option><option>suspenso</option><option>inativo</option></select></label></div></div>
+          <div><label>Status<select name="status"><option value="ativo">Ativo</option><option value="lesionado">Lesionado</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option></select></label></div></div>
           <div class="row"><div><label>ID FGFS<input name="fgfs_id"></label></div>
           <div><label>ID CBFS<input name="cbfs_id"></label></div></div>
-          <div class="private onlyPrivate"><h3>Privado (presidente/admin)</h3>
+          <div class="private onlyPrivate"><h3>Dados privados (presidente e admin)</h3>
             <div class="row"><div><label>Nascimento<input name="birth_date" type="date"></label></div>
             <div><label>CPF<input name="cpf" inputmode="numeric"></label></div></div>
             <div class="row"><div><label>RG<input name="rg"></label></div>
             <div><label>Filiação<input name="parent_names"></label></div></div>
             <div class="row"><div><label>WhatsApp<input name="whatsapp" inputmode="tel"></label></div>
             <div><label>Chave Pix<input name="pix_key"></label></div></div>
-            <label>Foto (caminho/URL)<input name="photo_path"></label>
+            <label>Foto (caminho ou URL)<input name="photo_path"></label>
             <label class="check"><input name="image_authorization" type="checkbox"> Autorização de imagem</label></div>
           <div class="btnRow wrap"><button class="wide" id="btnSavePlayer">Salvar jogador</button>
           <button type="button" class="ghost" id="btnCancelPlayer" hidden>Cancelar edição</button></div></form></details>
@@ -236,7 +259,7 @@
           <div class="row"><div><label>Status<select name="status"><option value="ativo">Ativo</option><option value="inativo">Inativo</option><option value="afastado">Afastado</option></select></label></div>
           <div><label>Especialidade<input name="specialty"></label></div></div>
           <label>Observações<textarea name="notes" rows="2"></textarea></label>
-          <div class="private onlyPrivate"><h3>Privado (presidente/admin)</h3>
+          <div class="private onlyPrivate"><h3>Dados privados (presidente e admin)</h3>
             <div class="row"><div><label>CPF<input name="cpf" inputmode="numeric"></label></div>
             <div><label>RG<input name="rg"></label></div></div>
             <div class="row"><div><label>Endereço<input name="address"></label></div>
@@ -282,7 +305,7 @@
     </section>
   </div>
 </main>
-<footer>App técnico separado do financeiro · mesmo login e backend · Campo Bom Futsal</footer>
+<footer>App técnico separado do financeiro · Mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body></html>
