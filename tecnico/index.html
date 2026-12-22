@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="logo.svg"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta name="description" content="App técnico do Clube Esportivo Campo Bom Futsal — elenco, comissão, convocação, prancheta e partida.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://ahvmbwxqckbhzclwjavg.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=6"></head>
+<title>Técnico · Campo Bom Futsal</title><link rel="stylesheet" href="app.css?v=7"></head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="logo.svg" alt="Escudo do Clube Esportivo Campo Bom">
@@ -88,7 +88,7 @@
       </div>
 
       <div id="matchWork" hidden>
-        <div class="card" id="matchHead"></div>
+        <div class="card" id="matchHead"></div><div class="quickGrid"><button data-goto-tab="quadra">🏟 Quadra e jogadas</button><button data-goto-tab="scout">📋 Scout</button><button data-goto-tab="analise">✨ Análise IA</button></div>
 
         <div class="card"><div class="cardHead"><h2>Convocação</h2><span id="callupCount" class="badge"></span></div>
           <p class="mut">Regra: mínimo de <b>2 goleiros + 8 de linha</b> e máximo de <b>12 de linha / 14 convocados</b>. Toque em <b>Convocar</b> ou <b>Remover</b>; ★ marca o capitão e ✎ edita o cadastro.</p>
@@ -117,8 +117,18 @@
           </div>
         </div>
 
-        <div class="card" id="courtCard">
-          <div class="cardHead"><h2>Quadra · quinteto</h2>
+        <div class="card"><h2>Checklist da partida</h2><div id="checklist"></div></div>
+      </div>
+    </section>
+
+
+    <!-- QUADRA / JOGADAS / TREINO / JOGO -->
+    <section id="tab-quadra" class="tab" hidden>
+      <div class="card matchPickerCard"><div class="cardHead"><h2>Quadra</h2><span class="badge">Jogadas · treino · jogo</span></div>
+      <label>Partida / treino vinculado<select class="matchPicker" data-match-picker></select></label>
+      <p class="mut" data-match-empty>Escolha uma partida para carregar convocados, quinteto e jogadas. Sem partida, crie em Partida.</p></div>
+      <div id="quadraWork" hidden>        <div class="card" id="courtCard">
+          <div class="cardHead"><h2>Quadra · jogadas e treinamento</h2>
             <div class="btnRow">
               <select id="formation" aria-label="Sistema tático">
                 <option>3-1</option><option>1-2-1</option><option>2-2</option><option>4-0</option>
@@ -129,7 +139,8 @@
               <button class="small ghost" id="btnZoomIn" title="Ampliar">+</button>
               <button class="small ghost" id="btnFull" title="Tela cheia">⛶</button>
             </div></div>
-          <p class="mut">Arraste as peças. Toque numa peça e depois num reserva para <b>substituir</b> (ou o contrário). Toque em dois em quadra para trocar de posição. Cada posição tem seu ícone e cor:</p>
+          <p class="mut bigHelp"><b>Sem precisar arrastar:</b> toque numa peça grande e depois toque no lugar da quadra para onde ela deve ir. Também pode arrastar. Toque num reserva para substituir.</p>
+          <div id="selectedPanel" class="selectedPanel" aria-live="polite"></div>
           <div id="posLegend" class="posLegend" aria-label="Legenda dos ícones por posição"></div>
           <div id="courtScroll"><div id="courtWrap">
             <svg id="courtSvg" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -142,17 +153,27 @@
             <select id="savedLineups" aria-label="Quintetos salvos"><option value="">Quintetos salvos…</option></select>
             <button class="small ghost" id="btnOpp">Adversário</button>
             <button class="small ghost" id="btnBall">Bola</button>
+            <button class="small ghost" id="btnCone">+ Cone</button>
+            <button class="small ghost" id="btnGoalObj">+ Gol pequeno</button>
+            <button class="small ghost" id="btnClearObjects">Limpar objetos</button>
           </div>
           <h3>Banco (convocados fora)</h3><div id="bench" class="pickGrid"></div>
 
-          <details><summary>Prancheta: desenhar e simular jogada</summary>
+          <div class="playTools"><h3>Setas, riscos e movimentação</h3><p class="mut">Escolha uma ferramenta grande e risque na quadra com o dedo. A seta mostra para onde a jogada ou o jogador deve ir.</p>
+            <div class="toolGrid" role="group" aria-label="Ferramentas da prancheta">
+              <button class="toolBtn tool on" data-tool="move"><span>✋</span>Mover peça</button>
+              <button class="toolBtn tool" data-tool="run"><span>➜</span>Corrida</button>
+              <button class="toolBtn tool" data-tool="pass"><span>⇢</span>Passe</button>
+              <button class="toolBtn tool" data-tool="dribble"><span>∿</span>Drible</button>
+              <button class="toolBtn tool" data-tool="shot"><span>◎</span>Chute</button>
+              <button class="toolBtn tool" data-tool="draw"><span>✎</span>Risco livre</button>
+              <button class="toolBtn tool" data-tool="zone"><span>▭</span>Zona</button>
+            </div>
             <div class="btnRow wrap">
-              <button class="small ghost tool on" data-tool="move">Mover peças</button>
-              <button class="small ghost tool" data-tool="draw">Desenhar</button>
-              <button class="small ghost tool" data-tool="arrow">Seta</button>
-              <input type="color" id="drawColor" value="#ffd400" aria-label="Cor do desenho">
-              <button class="small ghost" id="btnUndoDraw">Desfazer</button>
-              <button class="small ghost" id="btnClearDraw">Limpar desenho</button>
+              <label class="colorPick">Cor <input type="color" id="drawColor" value="#ffd400" aria-label="Cor do desenho"></label>
+              <button class="small ghost" id="btnUndoDraw">↩ Desfazer risco</button>
+              <button class="small ghost" id="btnClearDraw">Limpar riscos</button>
+              <label class="inlineFilter">Velocidade <select id="playSpeed"><option value="1600">Lenta</option><option value="1100" selected>Normal</option><option value="650">Rápida</option></select></label>
             </div>
             <div class="btnRow wrap">
               <button class="small" id="btnFrame">+ Gravar posição (quadro)</button>
@@ -163,9 +184,19 @@
             <div><label>Tipo<select id="playKind"><option value="ataque">Ataque</option><option value="defesa">Defesa</option><option value="bola_parada">Bola parada</option><option value="saida_pressao">Saída de pressão</option><option value="goleiro_linha">Goleiro-linha</option><option value="treino">Treino</option></select></label></div></div>
             <div class="btnRow wrap"><button class="small" id="btnSavePlay">Salvar jogada</button>
             <select id="savedPlays" aria-label="Jogadas salvas"><option value="">Jogadas salvas…</option></select></div>
-          </details>
+          </div>
         </div>
 
+        <div class="card"><h2>Treinamento rápido</h2>
+          <p class="mut">Um toque monta a quadra, as setas e o objetivo. Depois grave quadros, simule e salve como treino.</p>
+          <div class="presetGrid">
+            <button class="presetBtn" data-preset="saida">Saída de pressão<small>Goleiro → fixo → ala</small></button>
+            <button class="presetBtn" data-preset="rotacao">Rotação 3-1<small>Troca alas e pivô</small></button>
+            <button class="presetBtn" data-preset="escanteio">Escanteio<small>Bloqueio e chute</small></button>
+            <button class="presetBtn" data-preset="goleiroLinha">Goleiro-linha 5×4<small>Superioridade</small></button>
+            <button class="presetBtn" data-preset="defesa">Defesa 5×4<small>Fechar o meio</small></button>
+            <button class="presetBtn" data-preset="finalizacao">Finalização<small>Pivô gira e chuta</small></button>
+          </div><div id="presetInfo" class="presetInfo" aria-live="polite"></div></div>
         <div class="card"><h2>Jogo ao vivo</h2>
           <div class="liveBar">
             <div class="score"><b id="scoreFor">0</b><span>×</span><b id="scoreAgainst">0</b></div>
@@ -185,8 +216,33 @@
           <h3>Minutagem em quadra</h3><div id="minutes"></div>
         </div>
 
-        <div class="card"><h2>Checklist da partida</h2><div id="checklist"></div></div>
+</div>
+    </section>
+
+    <!-- SCOUT -->
+    <section id="tab-scout" class="tab" hidden>
+      <div class="card matchPickerCard"><div class="cardHead"><h2>Scout da partida</h2><span class="badge">Toque grande</span></div>
+      <label>Partida<select class="matchPicker" data-match-picker></select></label>
+      <p class="mut">1) Toque no jogador. 2) Toque na ação. Sem digitar. Desfazer fica sempre visível.</p>
+      <div id="scoutHead"></div></div>
+      <div id="scoutWork" hidden>
+        <div class="card"><h2>Jogador</h2><div id="scoutPlayers" class="scoutPlayers"></div></div>
+        <div class="card"><div class="cardHead"><h2>Ação</h2><button class="small ghost" id="btnScoutUndo">↩ Desfazer última</button></div>
+        <div id="scoutActions" class="scoutActions"></div><p id="scoutMsg" class="mut" aria-live="polite"></p></div>
+        <div class="card"><h2>Totais do scout</h2><div id="scoutTotals"></div>
+        <h3>Últimas ações</h3><div id="scoutLog" class="list"></div></div>
       </div>
+    </section>
+
+    <!-- ANÁLISE IA -->
+    <section id="tab-analise" class="tab" hidden>
+      <div class="card matchPickerCard"><div class="cardHead"><h2>Análise inteligente da partida</h2><span class="badge">IA no aparelho</span></div>
+      <label>Partida<select class="matchPicker" data-match-picker></select></label>
+      <p class="mut">Avaliação automática com resultado, scout, faltas, cartões, minutagem e eventos. Os dados não saem do aparelho para gerar a análise.</p>
+      <div class="btnRow wrap"><button id="btnAnalyze">✨ Gerar análise agora</button>
+      <button class="ghost" id="btnCopyAnalysis">Copiar relatório</button>
+      <button class="ghost" id="btnSaveAnalysis">Salvar análise</button></div></div>
+      <div id="analysisOut"><div class="card empty">Escolha a partida e toque em “Gerar análise agora”.</div></div>
     </section>
 
     <!-- ELENCO -->
@@ -311,5 +367,5 @@
 </main>
 <footer>App técnico separado do financeiro · Mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body></html>
