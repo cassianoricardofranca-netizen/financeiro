@@ -591,8 +591,8 @@ function renderMatches(){
       ${esc(m.venue||'local a definir')} · ${esc(m.competition||'')}</span></span>
       <span class="badge">${esc(MATCH_STATUS[m.status]||cap(String(m.status||'').replaceAll('_',' ')))}</span>
      </button>
-     ${canDelete?`<button type="button" class="small danger" data-action="delete-match" data-id="${m.id}"
-       aria-label="Excluir jogo Campo Bom contra ${esc(titleName(m.opponent))} e todo o registro">🗑 Excluir</button>`:''}
+     ${canDelete?`<button type="button" class="danger deleteMatchBtn" data-action="delete-match" data-id="${m.id}"
+       aria-label="Excluir jogo Campo Bom contra ${esc(titleName(m.opponent))} e todo o registro">🗑 Excluir jogo e todo o registro</button>`:''}
     </div>`).join('')
     :'<div class="empty">Nenhuma partida. Crie a primeira em “+ Nova partida”.</div>';
 }
@@ -640,7 +640,7 @@ window.openMatch=async id=>{
     ${cur.game_plan?'<p><b>Plano:</b> '+esc(cur.game_plan)+'</p>':''}
     ${cur.opponent_notes?'<p class="mut"><b>Adversário:</b> '+esc(cur.opponent_notes)+'</p>':''}
     </div><div class="btnRow"><button class="small ghost" data-action="edit-match">Editar</button>
-    ${can('tecnico_partida',true)?`<button class="small danger" data-action="delete-match" data-id="${cur.id}">🗑 Excluir jogo</button>`:''}
+    ${can('tecnico_partida',true)?`<button class="danger deleteMatchBtn" data-action="delete-match" data-id="${cur.id}">🗑 Excluir jogo e todo o registro</button>`:''}
     </div></div>`;
   $('#formation').value=FORMATIONS[cur.formation]?cur.formation:'3-1';
   try{
@@ -763,7 +763,7 @@ function renderCallup(){
     </div>`;
   $('#evPlayer').innerHTML='<option value="">—</option>'+calledIds().map(id=>{
     const p=playerById(id);return p?`<option value="${id}">${esc(displayNick(p.nickname)||titleName(p.full_name))}</option>`:''}).join('');
-  renderBench();
+  renderBench();renderStarters();
 }
 window.toggleCallup=async(pid,asGk)=>{
   if(!can('tecnico_partida',true))return msg('Sem permissão de edição na partida.',true);
@@ -811,6 +811,126 @@ window.toggleMatchStaff=async sid=>{
     renderCallup();
   }catch(e){msg(e.message,true)}
 };
+
+/* ---------- 5 titulares + presskit ---------- */
+const STARTER_ROLES=[['GOL','Goleiro'],['FIX','Fixo'],['ALA E','Ala esquerda'],['ALA D','Ala direita'],['PIV','Pivô']];
+const activeCallups=()=>callups.filter(c=>['convocado','confirmado','duvida'].includes(c.status));
+function starterIds(){
+  return STARTER_ROLES.map(([role],i)=>{
+    const s=court.slots.find(x=>x.role===role)||court.slots[i];
+    return s&&calledIds().includes(s.player_id)?s.player_id:'';
+  });
+}
+function startersValid(){
+  const ids=starterIds();
+  if(ids.some(x=>!x)||new Set(ids).size!==5)return false;
+  const cs=ids.map(id=>callups.find(c=>c.player_id===id));
+  return cs[0].is_goalkeeper&&cs.slice(1).every(c=>!c.is_goalkeeper);
+}
+function renderStarters(){
+  const box=$('#starterPick');if(!box)return;
+  const act=activeCallups(),ids=starterIds();
+  box.innerHTML=STARTER_ROLES.map(([role,label],i)=>{
+    const pool=act.filter(c=>i===0?c.is_goalkeeper:!c.is_goalkeeper);
+    return `<div><label>${i+1}. ${label} titular *
+      <select data-starter="${i}" aria-label="${label} titular">
+        <option value="">Selecione…</option>
+        ${pool.map(c=>{const p=playerById(c.player_id);if(!p)return'';
+          return `<option value="${c.player_id}" ${ids[i]===c.player_id?'selected':''}>${esc(String(c.shirt_number||shirtNum(c.player_id)||'–'))} · ${esc(displayNick(p.nickname)||titleName(p.full_name))}${c.is_captain?' (C)':''}</option>`}).join('')}
+      </select></label></div>`;
+  }).join('');
+  box.querySelectorAll('select[data-starter]').forEach(sel=>sel.onchange=()=>{
+    const i=+sel.dataset.starter,pid=sel.value,curIds=starterIds();
+    if(pid&&curIds.some((x,j)=>x===pid&&j!==i)){
+      msg('Esse jogador já é titular em outra posição. Escolha outro.',true);renderStarters();return;
+    }
+    const form=FORMATIONS['3-1'];
+    const next=curIds.slice();next[i]=pid;
+    court.slots=next.map((id,j)=>id?{player_id:id,role:STARTER_ROLES[j][0],x:form[j][1],y:form[j][2]}:null).filter(Boolean);
+    const f=$('#formation');if(f)f.value='3-1';
+    renderStarters();renderCourt();
+    msg(startersValid()?'5 titulares definidos ✓ Agora pode fechar a convocação.':'Titular '+(i+1)+' definido. Faltam '+(5-starterIds().filter(Boolean).length)+' titular(es).');
+  });
+  const n=ids.filter(Boolean).length,ok=startersValid();
+  const sm=$('#starterMsg');
+  if(sm)sm.innerHTML=ok?'<p class="badge ok">5 titulares definidos ✓</p>'
+    :`<p class="badge warn">Selecione os 5 titulares (1 goleiro + 4 de linha) — ${n}/5 escolhidos. Sem isso a convocação não fecha.</p>`;
+  renderPresskitPreview();
+}
+const pkName=p=>p?esc(displayNick(p.nickname)||titleName(p.full_name)):'';
+const pkNum=c=>esc(String((c&&c.shirt_number)||(c&&shirtNum(c.player_id))||'–'));
+function presskitHtml(){
+  const act=activeCallups().slice().sort((a,b)=>(+a.shirt_number||+shirtNum(a.player_id)||99)-(+b.shirt_number||+shirtNum(b.player_id)||99));
+  const group=(title,list)=>list.length?`<div class="pkGroup"><span>${title}:</span>${list.map(c=>{
+    const p=playerById(c.player_id);
+    return `<div><b>${pkNum(c)}</b> ${pkName(p)}${c.is_captain?' (C)':''}</div>`}).join('')}</div>`:'';
+  const byPos=pos=>act.filter(c=>!c.is_goalkeeper&&(playerById(c.player_id)||{}).position===pos);
+  const grouped=new Set([...act.filter(c=>c.is_goalkeeper),...byPos('Fixo'),...byPos('Ala'),...byPos('Ala E'),...byPos('Ala D'),...byPos('Pivô')].map(c=>c.player_id));
+  const others=act.filter(c=>!grouped.has(c.player_id));
+  const ids=starterIds(),form=FORMATIONS['3-1'];
+  const opp=titleName(cur.opponent||'Adversário'),oppShort=esc((opp.trim().split(/\s+/).length===1?opp.trim().slice(0,4):initials(opp).slice(0,3)).toUpperCase()||'ADV');
+  const d=cur.match_at?new Date(cur.match_at):null;
+  const months=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+  const days=['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+  const dateBig=d?String(d.getDate()).padStart(2,'0')+'.'+months[d.getMonth()]:'DATA';
+  const dateSub=d?days[d.getDay()]+' '+String(d.getHours()).padStart(2,'0')+'H'+(d.getMinutes()?String(d.getMinutes()).padStart(2,'0'):''):'A DEFINIR';
+  const sq=data.squads.find(s=>s.id===cur.squad_id);
+  const called=new Set(calledIds());
+  const linked=data.players.filter(p=>p.status==='ativo'&&data.links.some(l=>l.player_id===p.id&&l.squad_id===cur.squad_id));
+  const fora=(linked.length?linked:data.players.filter(p=>p.status==='ativo'))
+    .filter(p=>!called.has(p.id))
+    .sort((a,b)=>(+shirtNum(a.id)||99)-(+shirtNum(b.id)||99));
+  const staffLine=matchStaff.map(x=>{const s=staffById(x.staff_id);
+    return s?esc(displayNick(s.nickname)||titleName(s.full_name))+' ('+esc(x.role_in_match||STAFF_CATS[s.category]||'')+')':''}).filter(Boolean).join(' · ');
+  const details=[cur.concentration_at?'Concentração '+dt(cur.concentration_at):'',
+    cur.departure_at?'Saída '+dt(cur.departure_at):'',
+    cur.uniform_main?'Uniforme '+cur.uniform_main:'',cur.gk_uniform?'Goleiro '+cur.gk_uniform:'',
+    sq?'Equipe '+sq.name:'',cur.home_away?({casa:'Em casa',fora:'Fora de casa',neutro:'Campo neutro'}[cur.home_away]||cur.home_away):'']
+    .filter(Boolean).join(' · ');
+  return `<div class="presskit">
+    <div class="pkLeft">
+      <div class="pkBrand">CAMPO BOM</div><div class="pkTitle">PRESSKIT</div>
+      <div class="pkVs">CBF X ${oppShort}</div>
+      ${group('Goleiros',act.filter(c=>c.is_goalkeeper))}
+      ${group('Fixos',byPos('Fixo'))}
+      ${group('Alas',[...byPos('Ala'),...byPos('Ala E'),...byPos('Ala D')])}
+      ${group('Pivô',byPos('Pivô'))}
+      ${group('Convocados',others)}
+    </div>
+    <div class="pkCenter">
+      <div class="pkShields"><img src="logo.jpg" alt="Campo Bom Futsal"><div class="pkAdv">${oppShort}</div></div>
+      <div class="pkComp">${esc((cur.competition||'Partida').toUpperCase())}</div>
+      <div class="pkRound">${esc((cur.round_label||'').toUpperCase())}</div>
+      <div class="pkShields big"><img src="logo.jpg" alt=""><span class="pkX">X</span><div class="pkAdv">${oppShort}</div></div>
+      <div class="pkOppName">${esc(opp.toUpperCase())}</div>
+      <div class="pkDate">${dateBig}</div><div class="pkTime">${dateSub}</div>
+      <div class="pkVenue">${esc((cur.venue||'Ginásio a definir').toUpperCase())}<br>${esc((cur.city||'Campo Bom/RS').toUpperCase())}</div>
+      ${details?`<div class="pkDetails">${esc(details)}</div>`:''}
+      ${staffLine?`<div class="pkDetails">Comissão: ${staffLine}</div>`:''}
+    </div>
+    <div class="pkRight">
+      <div class="pkCourt">${ids.map((id,i)=>{const c=callups.find(x=>x.player_id===id);
+        return `<span class="pkDot" style="left:${form[i][1]}%;top:${form[i][2]}%">${c?pkNum(c):''}</span>`}).join('')}</div>
+      <div class="pkStarters">${ids.map((id,i)=>{const c=callups.find(x=>x.player_id===id),p=playerById(id);
+        return `<div class="${i===0?'pkFirst':''}"><b>${c?pkNum(c):'–'}</b> ${pkName(p).toUpperCase()}${c&&c.is_captain?' (C)':''}</div>`}).join('')}</div>
+      <div class="pkFora"><span>FORA DA PARTIDA:</span>
+        <div>${fora.length?fora.slice(0,16).map(p=>esc(String(shirtNum(p.id)||'–'))+' '+pkName(p).toUpperCase()).join(' &nbsp;|&nbsp; ')+(fora.length>16?' &nbsp;|&nbsp; +'+(fora.length-16):''):'—'}</div></div>
+    </div>
+    <div class="pkFooter">PATROCINADORES • LOGOS AQUI</div>
+  </div>`;
+}
+function renderPresskitPreview(){
+  const el=$('#presskitPreview');if(!el||!cur)return;
+  el.innerHTML=startersValid()?presskitHtml()
+    :'<div class="empty">O presskit aparece aqui quando os 5 titulares estiverem selecionados.</div>';
+}
+function printPresskit(){
+  if(!startersValid()){msg('Selecione os 5 titulares antes de imprimir o presskit.',true);
+    const b=$('#starterPick');if(b)b.scrollIntoView({behavior:'smooth'});return false}
+  $('#printSheet').innerHTML=presskitHtml();
+  window.print();return true;
+}
+
 function callupText(){
   const act=callups.filter(c=>['convocado','confirmado','duvida'].includes(c.status));
   const line=c=>{const p=playerById(c.player_id);
@@ -1383,10 +1503,23 @@ function init(){
   $('#btnCloseCallup').onclick=async()=>{
     const st=callupStats();
     if(!st.ok)return msg('Convocação fora da regra: '+st.g+' goleiros, '+st.f+' de linha, '+st.total+'/14.',true);
+    if(!startersValid()){
+      msg('Selecione os 5 titulares (1 goleiro + 4 de linha) antes de fechar a convocação.',true);
+      const b=$('#starterPick');if(b)b.scrollIntoView({behavior:'smooth'});return;
+    }
     try{
+      for(const l of lineups)if(l.is_starting){
+        await api('/rest/v1/match_lineups?id=eq.'+l.id,{method:'PATCH',body:JSON.stringify({is_starting:false})});
+        l.is_starting=false;
+      }
+      const [row]=await api('/rest/v1/match_lineups',{method:'POST',body:JSON.stringify({
+        match_id:cur.id,name:'Titular',formation:'3-1',is_starting:true,slots:court.slots})});
+      lineups.push(row);
       await api('/rest/v1/tech_matches?id=eq.'+cur.id,{method:'PATCH',
-        body:JSON.stringify({status:'convocacao_fechada'})});
-      cur.status='convocacao_fechada';renderMatches();msg('Convocação fechada ✓');
+        body:JSON.stringify({status:'convocacao_fechada',formation:'3-1'})});
+      cur.status='convocacao_fechada';cur.formation='3-1';renderMatches();renderStarters();
+      msg('Convocação fechada ✓ Imprimindo o presskit…');
+      printPresskit();
     }catch(e){msg(e.message,true)}
   };
   $('#btnCopyCallup').onclick=async()=>{
@@ -1396,14 +1529,7 @@ function init(){
   $('#btnShareCallup').onclick=()=>{
     window.open('https://wa.me/?text='+encodeURIComponent(callupText()),'_blank');
   };
-  $('#btnPrint').onclick=()=>{
-    $('#printSheet').innerHTML='<h1>Convocação — Campo Bom Futsal</h1><pre class="printPre">'+
-      esc(callupText())+'</pre><h2>Quinteto inicial ('+esc($('#formation').value)+')</h2><table>'+
-      court.slots.map(s=>{const p=playerById(s.player_id);
-        return '<tr><td>'+esc(s.role)+'</td><td>'+esc(p?titleName(p.full_name):'')+'</td><td>'+
-          esc(String(shirtNum(s.player_id)||''))+'</td></tr>'}).join('')+'</table>';
-    window.print();
-  };
+  $('#btnPrint').onclick=()=>printPresskit();
 
   /* quadra */
   $('#formation').onchange=applyFormation;
