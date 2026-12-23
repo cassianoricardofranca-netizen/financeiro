@@ -161,6 +161,7 @@ async function load(){
       api('/rest/v1/squads?select=*&order=name').catch(()=>[]),
       api('/rest/v1/players?select=*&order=full_name').catch(()=>[]),
       api('/rest/v1/player_squads?select=*').catch(()=>[])]);
+    if(isPrivate()){const privs=await api('/rest/v1/player_private?select=player_id,photo_path').catch(()=>[]);const pm=new Map(privs.map(x=>[x.player_id,x.photo_path]));players.forEach(x=>x.photo_path=pm.get(x.id)||null)}
     Object.assign(data,{seasons,squads,players,links,
       season:seasons.find(s=>s.active)||seasons[0]});
     $('#filterSquad').innerHTML='<option value="">Todas</option>'+
@@ -307,7 +308,7 @@ function renderPlayers(){
     const miss=playerPending(p);
     const mySquads=new Set(data.links.filter(l=>l.player_id===p.id).map(l=>l.squad_id));
     return `<div class="playerCard">
-    <div class="avatar">${esc(initials(p.full_name))}${shirtNum(p.id)?'<span class="num">#'+shirtNum(p.id)+'</span>':''}</div>
+    <div class="avatar">${p.photo_path?'<img src="'+esc(p.photo_path)+'" alt="">':esc(initials(p.full_name))}${shirtNum(p.id)?'<span class="num">#'+shirtNum(p.id)+'</span>':''}</div>
     <div class="main"><h3>${esc(titleName(p.full_name))}${p.nickname?' <span class="mut">“'+esc(displayNick(p.nickname))+'”</span>':''}</h3>
     <span class="badge ${p.status==='ativo'?'ok':p.status==='lesionado'?'red':'warn'}">${esc(STATUS_LABEL[p.status]||cap(p.status))}</span>
     <div class="tags"><span class="tag posTag ${p.position?'':'pendingTag'}">${posIcon(p.position||'','mini')}${esc(p.position||'Sem posição')}</span>
