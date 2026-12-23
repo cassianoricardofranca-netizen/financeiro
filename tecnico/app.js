@@ -1143,7 +1143,7 @@ let inited=false;
 function init(){
   if(inited)return;inited=true;
   initActions();
-  if(localStorage.getItem('tecnico-tema')==='dark')document.body.classList.add('dark');
+  if(localStorage.getItem('tecnico-tema')!=='light')document.body.classList.add('dark');
   const toggleTema=()=>{document.body.classList.toggle('dark');
     localStorage.setItem('tecnico-tema',document.body.classList.contains('dark')?'dark':'light')};
   $('#tema').onclick=toggleTema;const st=$('#sideTema');if(st)st.onclick=toggleTema;
