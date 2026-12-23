@@ -582,13 +582,52 @@ let court={slots:[],opp:false,ball:false,tool:'move',armed:null,zoom:1,vertical:
 let live={period:1,seconds:1200,running:false,timer:null,minutes:{},onSince:{}};
 
 function renderMatches(){
+  const canDelete=can('tecnico_partida',true);
   $('#matches').innerHTML=data.matches.length?data.matches.map(m=>
-    `<button class="listItem ${cur&&cur.id===m.id?'on':''}" data-action="open-match" data-id="${m.id}">
-     <span><b>Campo Bom × ${esc(titleName(m.opponent))}</b><br><span class="mut">${dt(m.match_at)} ·
-     ${esc(m.venue||'local a definir')} · ${esc(m.competition||'')}</span></span>
-     <span class="badge">${esc(MATCH_STATUS[m.status]||cap(m.status.replaceAll('_',' ')))}</span></button>`).join('')
+    `<div class="listItem ${cur&&cur.id===m.id?'on':''}">
+     <button type="button" class="matchOpen" data-action="open-match" data-id="${m.id}"
+       aria-label="Abrir jogo Campo Bom contra ${esc(titleName(m.opponent))}">
+      <span><b>Campo Bom × ${esc(titleName(m.opponent))}</b><br><span class="mut">${dt(m.match_at)} ·
+      ${esc(m.venue||'local a definir')} · ${esc(m.competition||'')}</span></span>
+      <span class="badge">${esc(MATCH_STATUS[m.status]||cap(String(m.status||'').replaceAll('_',' ')))}</span>
+     </button>
+     ${canDelete?`<button type="button" class="small danger" data-action="delete-match" data-id="${m.id}"
+       aria-label="Excluir jogo Campo Bom contra ${esc(titleName(m.opponent))} e todo o registro">🗑 Excluir</button>`:''}
+    </div>`).join('')
     :'<div class="empty">Nenhuma partida. Crie a primeira em “+ Nova partida”.</div>';
 }
+window.deleteMatch=async id=>{
+  const m=data.matches.find(x=>x.id===id);
+  if(!m)return;
+  if(!can('tecnico_partida',true))return msg('Sem permissão para excluir jogos. É preciso edição liberada na tela Partida.',true);
+  const label='Campo Bom × '+titleName(m.opponent)+' ('+dt(m.match_at)+')';
+  if(!confirm('Excluir definitivamente o jogo "'+label+'" e TODO o registro dele?\n\nSerão apagados também, em cascata: convocação, comissão da partida, quintetos/escalações, jogadas vinculadas, eventos, scout, análise, checklist, placar e plano de jogo. Jogadores e comissão cadastrados NÃO serão excluídos.\n\nEsta ação não pode ser desfeita.'))return;
+  const typed=prompt('Confirmação dupla: digite EXCLUIR para apagar o jogo e todo o registro:');
+  if(String(typed||'').trim().toUpperCase()!=='EXCLUIR')return msg('Exclusão cancelada. Nada foi apagado.');
+  try{
+    const deleted=await api('/rest/v1/tech_matches?id=eq.'+encodeURIComponent(id),{method:'DELETE'});
+    if(!Array.isArray(deleted)||!deleted.length)
+      throw new Error('o servidor não confirmou a exclusão (sem permissão ou jogo já removido)');
+    try{localStorage.removeItem('tecnico-scout-'+id);localStorage.removeItem('tecnico-analise-'+id)}catch{}
+    const wasCurrent=cur&&cur.id===id;
+    data.matches=data.matches.filter(x=>x.id!==id);
+    if(wasCurrent){
+      cur=null;callups=[];matchStaff=[];lineups=[];plays=[];events=[];
+      scout=[];scoutPlayer=null;lastAnalysis=null;
+      if(live.timer)clearInterval(live.timer);
+      live={period:1,seconds:1200,running:false,timer:null,minutes:{},onSince:{}};
+      court.slots=[];court.strokes=[];court.frames=[];court.objects=[];court.armed=null;
+      $('#matchWork').hidden=true;
+      const qw=$('#quadraWork');if(qw)qw.hidden=true;
+      const sw=$('#scoutWork');if(sw)sw.hidden=true;
+      renderAnalysisPlaceholder();
+    }
+    const f=$('#formMatch');
+    if(f&&f.elements.id&&f.elements.id.value===id){f.reset();f.elements.id.value=''}
+    renderMatches();syncMatchPickers();renderHome();
+    msg('Jogo "'+label+'" e todo o registro foram excluídos.');
+  }catch(e){msg('Não foi possível excluir o jogo. Nada foi apagado pelo app. Detalhe: '+e.message,true)}
+};
 window.openMatch=async id=>{
   cur=data.matches.find(m=>m.id===id);if(!cur)return;
   $('#matchWork').hidden=false;renderMatches();
@@ -600,7 +639,9 @@ window.openMatch=async id=>{
     concentração ${dt(cur.concentration_at)}</div>
     ${cur.game_plan?'<p><b>Plano:</b> '+esc(cur.game_plan)+'</p>':''}
     ${cur.opponent_notes?'<p class="mut"><b>Adversário:</b> '+esc(cur.opponent_notes)+'</p>':''}
-    </div><button class="small ghost" data-action="edit-match">Editar</button></div>`;
+    </div><div class="btnRow"><button class="small ghost" data-action="edit-match">Editar</button>
+    ${can('tecnico_partida',true)?`<button class="small danger" data-action="delete-match" data-id="${cur.id}">🗑 Excluir jogo</button>`:''}
+    </div></div>`;
   $('#formation').value=FORMATIONS[cur.formation]?cur.formation:'3-1';
   try{
     [callups,matchStaff,lineups,plays,events]=await Promise.all([
@@ -1117,6 +1158,7 @@ function initActions(){
     else if(action==='player-to-staff')playerToStaff(id);
     else if(action==='staff-to-player')staffToPlayer(id);
     else if(action==='edit-match')editMatch();
+    else if(action==='delete-match')deleteMatch(id);
     else if(action==='toggle-callup')toggleCallup(id,gk===undefined?undefined:gk==='1');
     else if(action==='edit-player')editPlayer(id);
     else if(action==='clear-manual-rating')quickSetManualRating(id,'');

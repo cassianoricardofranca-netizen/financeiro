@@ -430,3 +430,8 @@ body.dark .loginCard{background:linear-gradient(170deg,#101f3d,#071227)}
   .fmOvr{width:58px;flex-basis:58px}
   .fmOvr b{font-size:30px}
 }
+
+/* exclusão completa de jogo */
+.matchOpen{flex:1 1 260px;min-height:48px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:transparent;color:inherit;text-align:left;padding:2px}
+.matchOpen:hover{filter:none}
+.listItem>.danger{min-height:44px;flex:0 0 auto}
