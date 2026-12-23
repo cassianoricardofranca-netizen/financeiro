@@ -292,7 +292,8 @@
           <div><label>Nº camisa<input name="shirt_number" type="number" min="1" max="99"></label></div>
           <div><label>Status<select name="status"><option value="ativo">Ativo</option><option value="lesionado">Lesionado</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option></select></label></div></div>
           <div class="row"><div><label>ID FGFS<input name="fgfs_id"></label></div>
-          <div><label>ID CBFS<input name="cbfs_id"></label></div></div>
+          <div><label>ID CBFS<input name="cbfs_id"></label></div>
+          <div><label>Nota manual (40–99; vazio = automática)<input name="manual_rating" type="number" min="40" max="99" step="1" inputmode="numeric" placeholder="Automática"></label></div></div>
           <div class="private onlyPrivate"><h3>Dados privados (presidente e admin)</h3>
             <div class="row"><div><label>Nascimento<input name="birth_date" type="date"></label></div>
             <div><label>CPF<input name="cpf" inputmode="numeric"></label></div></div>
@@ -373,5 +374,5 @@
 </main>
 <footer>App técnico separado do financeiro · Mesmo login e backend · Campo Bom Futsal</footer>
 <div id="printSheet"></div>
-<script src="app.js?v=10"></script><script src="pwa.js?v=9"></script>
+<script src="app.js?v=11"></script><script src="pwa.js?v=9"></script>
 </body></html>
