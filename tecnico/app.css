@@ -323,3 +323,110 @@ button.danger{background:#b91c1c;color:#fff}button.danger:hover{background:#991b
 .quickEdit .quickRating{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:var(--mut)}
 .quickEdit .quickRating input{width:92px}
 .fmOvr small{font-size:9px;font-weight:900;letter-spacing:.06em;opacity:.82;margin-top:3px}
+
+/* v12 skin Manager CECB — inspirada em FM moderno (painéis escuros, atributos,
+   navegação lateral) + CM clássico (tabelas densas), nas cores do clube.
+   Skin própria: nenhum asset/logo de terceiros. */
+:root{
+  --skin-bg:#050d1f;--skin-panel:#0b1830;--skin-panel2:#101f3d;--skin-line:#22365e;
+  --skin-ink:#f2f6ff;--skin-mut:#9db1d4;--skin-red:#e01b24;--skin-red2:#ff3b47;
+  --skin-mint:#20e3a2;--skin-gold:#ffd23f;--skin-cyan:#38bdf8;
+}
+body{
+  background:
+    radial-gradient(900px 420px at 85% -8%,rgba(224,27,36,.20),transparent 60%),
+    radial-gradient(800px 500px at -10% 0%,rgba(18,58,125,.55),transparent 55%),
+    repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 26px),
+    var(--bg);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+body.dark{--bg:var(--skin-bg);--card:var(--skin-panel);--txt:var(--skin-ink);--mut:var(--skin-mut);--line:var(--skin-line)}
+/* barra superior / lateral estilo manager */
+.topbar{background:linear-gradient(90deg,#040b1a,#0a1f44 55%,#5c0d13);border-bottom:3px solid var(--skin-red);box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.brand strong,.sideBrand strong{text-transform:uppercase;letter-spacing:.06em;font-style:italic}
+.brand span,.sideBrand span{text-transform:uppercase;letter-spacing:.14em;font-size:10.5px}
+.logo{border-radius:12px;border:2px solid rgba(255,255,255,.9);box-shadow:0 0 0 3px rgba(224,27,36,.55)}
+.iconBtn{border-radius:8px;text-transform:uppercase;letter-spacing:.05em;font-size:12.5px}
+/* painéis */
+.card{border-radius:12px;border:1px solid var(--line);box-shadow:0 12px 30px rgba(2,8,23,.28)}
+body.dark .card{background:linear-gradient(165deg,var(--skin-panel2),var(--skin-panel) 55%)}
+.card h2{text-transform:uppercase;letter-spacing:.05em;font-size:17px;border-left:5px solid var(--skin-red);padding-left:10px}
+.card h3{text-transform:uppercase;letter-spacing:.04em;font-size:13.5px;color:var(--mut)}
+.fmPanel{border-top:0}
+.hero.fmHero{
+  background:
+    linear-gradient(105deg,transparent 62%,rgba(224,27,36,.85) 62.2%,rgba(224,27,36,.85) 66%,transparent 66.2%),
+    radial-gradient(600px 260px at 90% 0%,rgba(56,189,248,.25),transparent 60%),
+    linear-gradient(120deg,#040b1a,#0a1f44 58%,#123a7d);
+  border:1px solid #2b4a82;border-radius:14px;box-shadow:0 20px 44px rgba(0,0,0,.45)}
+.hero .rot{color:var(--skin-mint);font-weight:900}
+.hero .big{text-transform:uppercase;font-style:italic;letter-spacing:.01em;text-shadow:0 3px 0 rgba(224,27,36,.65)}
+/* KPIs como tiles de dados */
+.kpi{border-top:0;border-left:5px solid var(--skin-red);background:linear-gradient(160deg,var(--card),transparent)}
+body.dark .kpi{background:linear-gradient(160deg,#13264a,#0b1830)}
+.kpi b{font-variant-numeric:tabular-nums;font-size:30px}
+.kpi span{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:800}
+/* botões e campos */
+button{border-radius:8px;text-transform:uppercase;letter-spacing:.04em;font-size:13.5px;box-shadow:0 6px 16px rgba(224,27,36,.28)}
+button.ghost{box-shadow:none}
+body.dark button.ghost{background:#16294e;color:#dbe7ff;border:1px solid #2b4a82}
+input,select,textarea{border-radius:8px}
+body.dark input,body.dark select,body.dark textarea{background:#071227;border-color:#2b4a82}
+body.dark input:focus,body.dark select:focus,body.dark textarea:focus{border-color:var(--skin-cyan);outline:2px solid rgba(56,189,248,.35)}
+label{text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:800}
+/* chips, badges e tags quadrados estilo atributo */
+.badge,.tag,.chip{border-radius:6px;text-transform:uppercase;letter-spacing:.04em}
+.chip.on{background:var(--skin-red)}
+body.dark .chip{background:#16294e;color:#dbe7ff}
+body.dark .chip.on{background:var(--skin-red);color:#fff}
+/* cards de jogador: perfil FM */
+.playerCard{border-radius:12px;padding:14px}
+.playerCard:before{width:6px;background:linear-gradient(var(--skin-red),#7a0d14 55%,var(--navy2))}
+.avatar{border-radius:14px;border:2px solid rgba(255,255,255,.75);box-shadow:0 8px 18px rgba(0,0,0,.35)}
+.avatar .num{border-radius:6px;background:var(--skin-red)}
+.fmCard{background:linear-gradient(135deg,#040b1a,#0a1f44 60%,#123a7d);border:1px solid #2b4a82;border-radius:12px}
+.fmOvr{border-radius:10px;background:rgba(255,255,255,.07)}
+.fmBar em,.fmCond em{background:linear-gradient(90deg,var(--skin-mint),var(--skin-gold))}
+/* listas e tabelas densas estilo CM */
+.listItem{border-radius:9px}
+body.dark .listItem:nth-child(even){background:#0e1d39}
+.listItem.on{border-color:var(--skin-red);box-shadow:inset 4px 0 0 var(--skin-red)}
+.scoutTable th{background:var(--navy);color:#fff;text-transform:uppercase;letter-spacing:.05em;font-size:12px}
+body.dark .scoutTable tr:nth-child(even) td{background:#0e1d39}
+.scoutTable td{font-variant-numeric:tabular-nums}
+.groupTitle{text-transform:uppercase;letter-spacing:.05em}
+.progressBar{background:linear-gradient(90deg,var(--skin-cyan),var(--skin-mint))}
+/* convocação / scout */
+.pick{border-radius:10px}
+body.dark .pick{background:#0e1d39}
+.pick.sel{border-color:var(--skin-mint);box-shadow:inset 4px 0 0 var(--skin-mint)}
+body.dark .pick.sel{background:#0b2e2a}
+.scoutPlayer,.scoutAction{border-radius:12px}
+body.dark .scoutPlayer,body.dark .scoutAction{background:#0e1d39;color:var(--txt)}
+.scoutPlayer.on{background:linear-gradient(135deg,#040b1a,#123a7d);color:#fff;outline-color:var(--skin-gold)}
+.toolBtn,.presetBtn{border-radius:12px}
+body.dark .toolBtn,body.dark .presetBtn{background:#0e1d39;color:var(--txt);border:1px solid #2b4a82}
+.toolBtn.on{outline-color:var(--skin-gold)}
+.callupBar{border-radius:12px;border-color:var(--skin-line)}
+body.dark .callupBar{background:#0b1830}
+/* login como tela inicial do manager */
+.loginCard{border-top:6px solid var(--skin-red)}
+body.dark .loginCard{background:linear-gradient(170deg,#101f3d,#071227)}
+.loginCard h1{text-transform:uppercase;font-style:italic;letter-spacing:.03em}
+.logoLogin{border-radius:24px;border:3px solid rgba(255,255,255,.9);box-shadow:0 0 0 5px rgba(224,27,36,.5),0 18px 40px rgba(0,0,0,.5)}
+/* navegação inferior escura no celular */
+#nav{background:#040b1a;border-top:3px solid var(--skin-red);box-shadow:0 -12px 30px rgba(0,0,0,.45)}
+#nav button{color:#9db1d4;text-transform:uppercase;letter-spacing:.05em;font-size:10.5px;font-weight:800;border-radius:9px}
+#nav button.on{color:#fff;background:linear-gradient(180deg,#e01b24,#8f1017);box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+@media(min-width:900px){
+  #sidebar{background:linear-gradient(180deg,#040b1a,#0a1f44 60%,#071633);border-right:3px solid var(--skin-red)}
+  #nav{background:none;border-top:0;box-shadow:none}
+  #nav button{font-size:14px;text-transform:none;letter-spacing:0}
+  #nav button.on{background:linear-gradient(90deg,var(--skin-red),#8f1017);box-shadow:inset 4px 0 0 #fff}
+}
+@media(max-width:560px){
+  .card{border-radius:11px}
+  .hero.fmHero{padding:18px}
+  .fmOvr{width:58px;flex-basis:58px}
+  .fmOvr b{font-size:30px}
+}
