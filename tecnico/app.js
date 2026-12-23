@@ -173,6 +173,7 @@ async function load(){
     renderPlayers();
     if(can('tecnico_comissao')||can('tecnico_partida'))
       data.staff=await api('/rest/v1/staff_members?select=*&order=full_name').catch(()=>{v2=false;return[]});
+      if(isPrivate()&&data.staff.length){const sp=await api('/rest/v1/staff_private?select=staff_id,photo_path').catch(()=>[]);const sm=new Map(sp.map(x=>[x.staff_id,x.photo_path]));data.staff.forEach(x=>x.photo_path=sm.get(x.id)||null)}
     renderStaff();
     if(can('tecnico_partida')||can('tecnico_quadra')||can('tecnico_scout')||can('tecnico_analise'))
       data.matches=await api('/rest/v1/tech_matches?select=*&order=match_at.asc.nullslast').catch(()=>{v2=false;return[]});
@@ -331,6 +332,8 @@ function renderPlayers(){
       ${['ativo','lesionado','suspenso','inativo'].map(x=>`<option value="${x}" ${x===p.status?'selected':''}>${STATUS_LABEL[x]}</option>`).join('')}
       </select>
       <button class="small ghost" data-action="edit-player" data-id="${p.id}">✎ Cadastro completo</button>
+      ${isPrivate()&&can('tecnico_comissao',true)?`<button class="small ghost" data-action="player-to-staff" data-id="${p.id}">⇄ Mover p/ comissão</button>`:''}
+      <button class="small danger" data-action="delete-player" data-id="${p.id}">🗑 Excluir</button>
     </div>`:''}
     </div></div>`};
   if(!list.length){$('#players').innerHTML='<div class="empty">Nenhum jogador com esses filtros.</div>';return}
@@ -434,7 +437,7 @@ function renderStaff(){
   if(cnt)cnt.textContent=data.staff.length?'Mostrando '+list.length+' de '+data.staff.length+' integrante(s).'+
     (stF==='__ativos'&&data.staff.some(s=>s.status==='inativo')?' Inativos ocultos — use o filtro Status para ver.':''):'';
   el.innerHTML=list.length?list.map(s=>`<div class="playerCard">
-    <div class="avatar">${esc(initials(s.full_name))}</div>
+    <div class="avatar">${s.photo_path?'<img src="'+esc(s.photo_path)+'" alt="">':esc(initials(s.full_name))}</div>
     <div><h3>${esc(titleName(s.full_name))}${s.nickname?' <span class="mut">“'+esc(s.nickname)+'”</span>':''}</h3>
     <span class="badge ${s.status==='ativo'?'ok':'warn'}">${esc(STAFF_CATS[s.category]||s.category)}</span>
     <div class="tags">${docTag(s)}
@@ -442,11 +445,82 @@ function renderStaff(){
     ${s.course_name?'<span class="tag">'+esc(s.course_name)+'</span>':''}
     ${s.whatsapp?'<span class="tag">'+esc(s.whatsapp)+'</span>':''}</div>
     ${can('tecnico_comissao',true)?`<div class="btnRow mt8">
-      <button class="small ghost" data-action="edit-staff" data-id="${s.id}">Editar</button></div>`:''}
+      <button class="small ghost" data-action="edit-staff" data-id="${s.id}">Editar</button>
+      ${isPrivate()&&can('tecnico_elenco',true)?`<button class="small ghost" data-action="staff-to-player" data-id="${s.id}">⇄ Mover p/ elenco</button>`:''}
+      <button class="small danger" data-action="delete-staff" data-id="${s.id}">🗑 Excluir</button></div>`:''}
     </div></div>`).join('')
     :(data.staff.length?'<div class="empty">Nenhum integrante com esse filtro de status.</div>'
       :'<div class="empty">Nenhum integrante cadastrado. Cadastre treinador, auxiliar, preparador, fisioterapeuta, médico, massagista e roupeiro.</div>');
 }
+
+async function confirmDelete(kind,name){
+  if(!confirm('Excluir definitivamente '+kind+' "'+name+'"?\n\nEsta ação não pode ser desfeita. Para apenas afastar, cancele e use o status Inativo.'))return false;
+  const typed=prompt('Para confirmar, digite EXCLUIR:');
+  return typed==='EXCLUIR';
+}
+window.deletePlayer=async id=>{
+  const p=playerById(id);if(!p||!can('tecnico_elenco',true))return;
+  if(!await confirmDelete('o jogador',titleName(p.full_name)))return;
+  try{await api('/rest/v1/players?id=eq.'+id,{method:'DELETE'});
+    msg('Jogador excluído.');await load();if(cur)renderCallup();
+  }catch(e){msg('Não foi possível excluir (pode haver acordos, custos ou partidas vinculados). Use Inativo para preservar o histórico. Detalhe: '+e.message,true)}
+};
+window.deleteStaff=async id=>{
+  const s=staffById(id);if(!s||!can('tecnico_comissao',true))return;
+  if(!await confirmDelete('o integrante da comissão',titleName(s.full_name)))return;
+  try{await api('/rest/v1/staff_members?id=eq.'+id,{method:'DELETE'});
+    msg('Integrante da comissão excluído.');await load();
+  }catch(e){msg('Não foi possível excluir. Detalhe: '+e.message,true)}
+};
+window.playerToStaff=async id=>{
+  const p=playerById(id);if(!p||!isPrivate()||!can('tecnico_elenco',true)||!can('tecnico_comissao',true))return;
+  const cats=Object.entries(STAFF_CATS);
+  const choice=prompt('Mover '+titleName(p.full_name)+' para a comissão técnica.\nDigite o número da categoria:\n'+cats.map((x,i)=>(i+1)+' - '+x[1]).join('\n'),'10');
+  if(choice===null)return;
+  const cat=cats[+choice-1];if(!cat)return msg('Categoria inválida. Nada foi alterado.',true);
+  if(!confirm('Confirmar conversão de jogador para '+cat[1]+'?\n\nNome, apelido, nascimento, CPF, RG, WhatsApp, Pix e foto serão copiados. Posição, equipes, convocações e histórico de jogador serão removidos ao excluir o cadastro original. Acordos/custos vinculados podem bloquear a exclusão.'))return;
+  let staff=null;
+  try{
+    const[priv]=await api('/rest/v1/player_private?select=*&player_id=eq.'+id).catch(()=>[null]);
+    [staff]=await api('/rest/v1/staff_members',{method:'POST',body:JSON.stringify({
+      full_name:p.full_name,nickname:p.nickname,category:cat[0],
+      status:p.status==='inativo'?'inativo':'ativo',whatsapp:priv?.whatsapp||null,
+      birth_date:priv?.birth_date||null,federation_id:p.fgfs_id||p.cbfs_id||null,
+      notes:'Convertido do elenco em '+new Date().toLocaleDateString('pt-BR')+'.'})});
+    const sp={staff_id:staff.id,cpf:priv?.cpf||null,rg:priv?.rg||null,pix_key:priv?.pix_key||null,photo_path:priv?.photo_path||p.photo_path||null};
+    try{await api('/rest/v1/staff_private?on_conflict=staff_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(sp)})}
+    catch(e){delete sp.photo_path;await api('/rest/v1/staff_private?on_conflict=staff_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(sp)})}
+    await api('/rest/v1/players?id=eq.'+id,{method:'DELETE'});
+    msg(titleName(p.full_name)+' agora está na comissão técnica ('+cat[1]+').');await load();showTab('comissao');
+  }catch(e){
+    if(staff){try{await api('/rest/v1/staff_members?id=eq.'+staff.id,{method:'DELETE'})}catch{}}
+    msg('Conversão não concluída; cadastro original preservado. Detalhe: '+e.message,true);await load();
+  }
+};
+window.staffToPlayer=async id=>{
+  const s=staffById(id);if(!s||!isPrivate()||!can('tecnico_elenco',true)||!can('tecnico_comissao',true))return;
+  const choice=prompt('Mover '+titleName(s.full_name)+' para o elenco.\nDigite o número da posição (ou deixe em branco):\n'+POS_ORDER.map((x,i)=>(i+1)+' - '+x).join('\n'),'');
+  if(choice===null)return;
+  const position=choice.trim()?POS_ORDER[+choice-1]:null;
+  if(choice.trim()&&!position)return msg('Posição inválida. Nada foi alterado.',true);
+  if(!confirm('Confirmar conversão da comissão para jogador'+(position?' ('+position+')':'')+'?\n\nNome, apelido, nascimento, CPF, RG, WhatsApp, Pix e foto serão copiados. Categoria/documentos da comissão serão removidos ao excluir o cadastro original. Depois defina equipe e número no elenco.'))return;
+  let player=null;
+  try{
+    const[priv]=await api('/rest/v1/staff_private?select=*&staff_id=eq.'+id).catch(()=>[null]);
+    [player]=await api('/rest/v1/players',{method:'POST',body:JSON.stringify({
+      full_name:s.full_name,nickname:s.nickname,position:position||null,
+      fgfs_id:s.federation_id||null,status:s.status==='inativo'?'inativo':'ativo'})});
+    await api('/rest/v1/player_private?on_conflict=player_id',{method:'POST',
+      headers:{Prefer:'resolution=merge-duplicates,return=representation'},
+      body:JSON.stringify({player_id:player.id,birth_date:s.birth_date,cpf:priv?.cpf||null,rg:priv?.rg||null,
+        whatsapp:s.whatsapp,pix_key:priv?.pix_key||null,photo_path:priv?.photo_path||s.photo_path||null})});
+    await api('/rest/v1/staff_members?id=eq.'+id,{method:'DELETE'});
+    msg(titleName(s.full_name)+' agora está no elenco. Defina equipe e número.');await load();showTab('elenco');
+  }catch(e){
+    if(player){try{await api('/rest/v1/players?id=eq.'+player.id,{method:'DELETE'})}catch{}}
+    msg('Conversão não concluída; cadastro original preservado. Detalhe: '+e.message,true);await load();
+  }
+};
 function staffDocFields(cat){
   const d=STAFF_DOCS[cat]||STAFF_DOCS.outro;
   $('#staffDocFields').innerHTML=`
@@ -1023,6 +1097,10 @@ function initActions(){
     const{id,action,goto,target,gk}=el.dataset;
     if(action==='open-match'){if(goto)showTab(goto);openMatch(id)}
     else if(action==='edit-staff')editStaff(id);
+    else if(action==='delete-player')deletePlayer(id);
+    else if(action==='delete-staff')deleteStaff(id);
+    else if(action==='player-to-staff')playerToStaff(id);
+    else if(action==='staff-to-player')staffToPlayer(id);
     else if(action==='edit-match')editMatch();
     else if(action==='toggle-callup')toggleCallup(id,gk===undefined?undefined:gk==='1');
     else if(action==='edit-player')editPlayer(id);
