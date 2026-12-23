@@ -209,15 +209,17 @@ const isGk=p=>p&&(p.position==='Goleiro');
 
 
 /* v8 Football Manager: nota, estrelas, condição e profundidade */
-function fmRating(p){const miss=playerPending(p).length;let r=62+(p.position?10:0)+(squadNames(p.id)?8:0)+(shirtNum(p.id)?5:0)+(p.dominant_foot?3:0)+(p.fgfs_id&&p.cbfs_id?4:0)-miss*4;
+function fmAutoRating(p){const miss=playerPending(p).length;let r=62+(p.position?10:0)+(squadNames(p.id)?8:0)+(shirtNum(p.id)?5:0)+(p.dominant_foot?3:0)+(p.fgfs_id&&p.cbfs_id?4:0)-miss*4;
  if(p.status==='lesionado')r-=12; if(p.status==='suspenso')r-=8; if(p.status==='inativo')r-=20;
  try{if(typeof scout!=='undefined'&&scout.some(x=>x.player_id===p.id))r=Math.round((r+playerRating(p.id)*10)/2)}catch(e){}
  return Math.max(40,Math.min(99,r))}
+function fmManualRating(p){const n=Number(p&&p.manual_rating);return Number.isInteger(n)&&n>=40&&n<=99?n:null}
+function fmRating(p){return fmManualRating(p)??fmAutoRating(p)}
 function fmStars(p){const n=Math.max(1,Math.min(5,Math.round((fmRating(p)-50)/10)));return '★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(0,5-n)}
 function fmCondition(p){return p.status==='ativo'?100:p.status==='lesionado'?35:p.status==='suspenso'?70:20}
-function fmPanel(p){const r=fmRating(p),cls=r>=80?'elite':r>=72?'good':r>=64?'mid':'low';
+function fmPanel(p){const r=fmRating(p),manual=fmManualRating(p),cls=r>=80?'elite':r>=72?'good':r>=64?'mid':'low';
  const attrs=[['Téc',p.position?72:55],['Fís',fmCondition(p)],['Men',p.status==='ativo'?78:55],['Cad',100-playerPending(p).length*25]];
- return `<div class="fmCard"><div class="fmOvr ${cls}"><b>${r}</b><span>${esc((p.position||'—').slice(0,3).toUpperCase())}</span></div>
+ return `<div class="fmCard"><div class="fmOvr ${cls}" title="${manual?'Nota manual':'Nota automática'}"><b>${r}</b><span>${esc((p.position||'—').slice(0,3).toUpperCase())}</span><small>${manual?'MANUAL':'AUTO '+fmAutoRating(p)}</small></div>
  <div class="fmMeta"><div class="fmStars" aria-label="Avaliação">${fmStars(p)}</div>
  <div class="fmBars">${attrs.map(([l,v])=>`<div class="fmBar"><span>${l}</span><i><em style="width:${v}%"></em></i><b>${v}</b></div>`).join('')}</div>
  <div class="fmCond"><span>Condição</span><i><em style="width:${fmCondition(p)}%"></em></i><b>${fmCondition(p)}%</b></div></div></div>`}
@@ -232,7 +234,7 @@ function renderFmDepth(){const el=$('#fmDepth');if(!el)return;const act=data.pla
  const weak=POS_ORDER.filter(pos=>act.filter(p=>p.position===pos).length<2);
  el.innerHTML=`<div class="fmReport"><div><h3>⭐ Melhores avaliados</h3>${best.map((p,i)=>`<div class="fmBest"><span>${i+1}. ${esc(displayNick(p.nickname)||titleName(p.full_name))}</span><b>${fmRating(p)}</b><small>${esc(p.position||'Sem posição')}</small></div>`).join('')}</div>
  <div><h3>🧭 Opinião da comissão</h3><p>${weak.length?'Reforçar / completar: <b>'+weak.join(', ')+'</b> (menos de 2 opções ativas).':'Profundidade mínima atendida em todas as posições.'}</p>
- <p class="mut">Nota do card combina cadastro completo, posição, equipe, número, condição e scout da partida quando houver. Complete os cadastros para a avaliação ficar mais fiel.</p>
+ <p class="mut">Nota manual definida no elenco substitui a automática; apagar o campo volta ao cálculo por cadastro, posição, equipe, número, condição e scout.</p>
  <div class="btnRow wrap"><button class="small" data-goto-tab="elenco">Ver elenco</button><button class="small ghost" data-goto-tab="scout">Abrir scout</button><button class="small ghost" data-goto-tab="quadra">Montar quinteto</button></div></div></div>
  <h3>Profundidade por posição</h3>${depth}`}
 
@@ -328,6 +330,12 @@ function renderPlayers(){
       ${data.squads.map(sq2=>`<button type="button" class="squadToggle ${mySquads.has(sq2.id)?'on':''}"
         data-action="quick-squad" data-id="${p.id}" data-squad="${sq2.id}"
         title="${mySquads.has(sq2.id)?'Remover de':'Adicionar a'} ${esc(sq2.name)}">${mySquads.has(sq2.id)?'✓ ':''}${esc(sq2.name)}</button>`).join('')}
+      <label class="quickRating">Nota manual
+        <input type="number" min="40" max="99" step="1" inputmode="numeric" placeholder="Auto ${fmAutoRating(p)}"
+          value="${fmManualRating(p)??''}" data-action="quick-manual-rating" data-id="${p.id}"
+          aria-label="Nota manual de ${esc(titleName(p.full_name))}, de 40 a 99; vazio usa nota automática">
+      </label>
+      ${fmManualRating(p)?`<button type="button" class="small ghost" data-action="clear-manual-rating" data-id="${p.id}">Usar automática</button>`:''}
       <select data-action="player-status" data-id="${p.id}" aria-label="Status">
       ${['ativo','lesionado','suspenso','inativo'].map(x=>`<option value="${x}" ${x===p.status?'selected':''}>${STATUS_LABEL[x]}</option>`).join('')}
       </select>
@@ -351,6 +359,13 @@ async function quickPatchPlayer(id,patch,okText){
     Object.assign(playerById(id),patch);renderPlayers();renderHome();if(cur)renderCallup();
     msg(okText)}catch(e){msg(e.message,true);renderPlayers()}
 }
+window.quickSetManualRating=(id,value)=>{
+  const raw=String(value??'').trim();
+  if(!raw)return quickPatchPlayer(id,{manual_rating:null},'Nota manual removida; voltou para a automática.');
+  const n=Number(raw);
+  if(!Number.isInteger(n)||n<40||n>99){msg('Nota manual deve ser um número inteiro de 40 a 99. Apague o campo para usar a automática.',true);renderPlayers();return}
+  return quickPatchPlayer(id,{manual_rating:n},'Nota manual '+n+' salva.');
+};
 window.quickSetPosition=(id,position)=>quickPatchPlayer(id,{position:position||null},
   position?'Posição atualizada: '+position+'.':'Posição removida.');
 window.quickSetNumber=async(id,value)=>{
@@ -397,7 +412,7 @@ window.editPlayer=async id=>{
   const f=$('#formPlayer');f.reset();$('#playerFormWrap').open=true;
   $('#playerFormTitle').textContent='✎ Editar jogador — '+titleName(p.full_name);
   $('#btnSavePlayer').textContent='Salvar alterações';$('#btnCancelPlayer').hidden=false;
-  ['id','full_name','nickname','position','dominant_foot','fgfs_id','cbfs_id','status'].forEach(k=>{
+  ['id','full_name','nickname','position','dominant_foot','fgfs_id','cbfs_id','status','manual_rating'].forEach(k=>{
     if(f.elements[k])f.elements[k].value=p[k]??''});
   const links=data.links.filter(l=>l.player_id===id&&(!data.season||l.season_id===data.season.id));
   $$('#playerSquads input').forEach(x=>x.checked=links.some(l=>l.squad_id===x.value));
@@ -1104,6 +1119,7 @@ function initActions(){
     else if(action==='edit-match')editMatch();
     else if(action==='toggle-callup')toggleCallup(id,gk===undefined?undefined:gk==='1');
     else if(action==='edit-player')editPlayer(id);
+    else if(action==='clear-manual-rating')quickSetManualRating(id,'');
     else if(action==='captain')setCaptain(id);
     else if(action==='toggle-staff')toggleMatchStaff(id);
     else if(action==='tap-bench')tapBench(id);
@@ -1120,6 +1136,7 @@ function initActions(){
     if(el.dataset.action==='player-status')setPlayerStatus(el.dataset.id,el.value);
     else if(el.dataset.action==='quick-position')quickSetPosition(el.dataset.id,el.value);
     else if(el.dataset.action==='quick-number')quickSetNumber(el.dataset.id,el.value);
+    else if(el.dataset.action==='quick-manual-rating')quickSetManualRating(el.dataset.id,el.value);
   });
 }
 let inited=false;
@@ -1242,8 +1259,11 @@ function init(){
   $('#formPlayer').onsubmit=async e=>{
     e.preventDefault();const form=e.target;const f=fd(form);const id=f.id;
     const squadIds=[...form.querySelectorAll('input[name="squad_ids"]:checked')].map(x=>x.value);
+    const manualRating=f.manual_rating?Number(f.manual_rating):null;
+    if(manualRating!==null&&(!Number.isInteger(manualRating)||manualRating<40||manualRating>99))
+      return msg('Nota manual deve ser um número inteiro de 40 a 99, ou ficar vazia para usar a automática.',true);
     const payload={full_name:titleName(f.full_name),nickname:f.nickname?displayNick(f.nickname):null,position:f.position,
-      dominant_foot:f.dominant_foot,fgfs_id:f.fgfs_id,cbfs_id:f.cbfs_id,status:f.status||'ativo'};
+      dominant_foot:f.dominant_foot,fgfs_id:f.fgfs_id,cbfs_id:f.cbfs_id,status:f.status||'ativo',manual_rating:manualRating};
     try{
       let p;
       if(id)[p]=await api('/rest/v1/players?id=eq.'+id,{method:'PATCH',body:JSON.stringify(payload)});
