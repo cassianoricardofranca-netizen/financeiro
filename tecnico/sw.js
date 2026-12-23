@@ -1,5 +1,5 @@
-const CACHE = 'tecnico-cecb-v13-excluir-jogo';
-const ASSETS = ['./', 'index.html', 'app.css?v=13', 'app.js?v=13', 'pwa.js?v=9',
+const CACHE = 'tecnico-cecb-v14-presskit';
+const ASSETS = ['./', 'index.html', 'app.css?v=14', 'app.js?v=14', 'pwa.js?v=9',
   'manifest.webmanifest', 'logo.svg', 'icon-192.svg', 'icon-512.svg', 'icon-maskable-512.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
