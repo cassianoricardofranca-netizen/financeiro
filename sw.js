@@ -1,4 +1,4 @@
-const CACHE='financeiro-cecb-v20-pwa';
+const CACHE='financeiro-cecb-v21-mosqueteiro-voz';
 const ASSETS=['./','index.html','app.css','app.js','assistente.js','pwa.js','manifest.webmanifest','icon.svg','icon-192.svg','icon-512.svg','icon-maskable-512.svg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

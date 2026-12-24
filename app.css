@@ -138,3 +138,15 @@ body.dark .assistBolha.bot{background:#1c2a52;color:#eef2ff}
 #installBar span{font-size:.85em;opacity:.85}
 #installBtn{background:#d71920;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700;min-height:48px;cursor:pointer}
 #installDismiss{background:transparent;color:#fff;border:0;font-size:18px;min-width:44px;min-height:48px;cursor:pointer}
+
+/* Mosqueteiro v21: voz + revisão editável */
+#assistForm{align-items:stretch}
+#assistForm textarea{flex:1;min-width:0;resize:vertical;min-height:52px}
+#assistVoz{font-size:20px;padding:10px 12px}
+#assistVoz.ouvindo{background:#d71920;color:#fff;animation:assistPulso 1s infinite alternate}
+@keyframes assistPulso{from{transform:scale(1)}to{transform:scale(1.07)}}
+.assistEditar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.assistEditar label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}
+.assistEditar label:nth-child(5){grid-column:1/-1}
+.assistEditar input,.assistEditar select{width:100%;min-width:0}
+@media(max-width:420px){.assistEditar{grid-template-columns:1fr}}
